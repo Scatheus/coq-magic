@@ -342,19 +342,36 @@ export function AuthProvider({ children }) {
     // Sign out
     const signOut = async () => {
         try {
+            // Clear React state first
             setUser(null);
             setProfile(null);
+
             if (isSupabaseConfigured()) {
+                // Sign out from Supabase
                 await supabase.auth.signOut();
-            } else {
-                localStorage.removeItem('coq_auth');
+
+                // Force clear ALL Supabase-related localStorage items
+                // This ensures no session data persists
+                const keysToRemove = [];
+                for (let i = 0; i < localStorage.length; i++) {
+                    const key = localStorage.key(i);
+                    if (key && (key.includes('supabase') || key.includes('sb-'))) {
+                        keysToRemove.push(key);
+                    }
+                }
+                keysToRemove.forEach(key => localStorage.removeItem(key));
             }
+
+            // Also clear our custom auth storage
+            localStorage.removeItem('coq_auth');
+
             return { success: true };
         } catch (err) {
             console.error('Logout error:', err);
             // Force local cleanup anyway
             setUser(null);
             setProfile(null);
+            localStorage.removeItem('coq_auth');
             return { success: true };
         }
     };

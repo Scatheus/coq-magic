@@ -1,6 +1,6 @@
 /*
   Admin Dashboard for Coq Magic
-  Manage orders, view statistics, blacklist customers
+  Full-featured dashboard with Orders, Users, and Menu management
 */
 
 import React, { useState, useEffect, useCallback } from 'react';
@@ -10,37 +10,58 @@ import {
     updateOrderStatus,
     setCustomerBlacklist,
     subscribeToOrders,
-    isSupabaseConfigured
+    isSupabaseConfigured,
+    getUsers,
+    updateUserRole,
+    getMenuItems,
+    createMenuItem,
+    updateMenuItem,
+    deleteMenuItem
 } from './supabaseClient';
 
-// Icons
-function IconRefresh() {
-    return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M23 4v6h-6M1 20v-6h6" /><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" /></svg>;
+// Inject responsive CSS for mobile dashboard
+const DASHBOARD_CSS = `
+.admin-dashboard { padding: 16px; }
+.admin-header { flex-direction: column; gap: 16px; text-align: center; }
+.admin-tabs { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.admin-stats { grid-template-columns: repeat(2, 1fr) !important; }
+.admin-filters { flex-direction: column; }
+@media (min-width: 768px) {
+    .admin-dashboard { padding: 40px 20px; }
+    .admin-header { flex-direction: row; text-align: left; }
+    .admin-stats { grid-template-columns: repeat(4, 1fr) !important; }
+    .admin-filters { flex-direction: row; }
+}
+@media (max-width: 480px) {
+    .admin-stats { grid-template-columns: 1fr !important; }
+    .order-actions { flex-direction: column; }
+    .order-actions button, .order-actions a { width: 100%; justify-content: center; }
+}
+`;
+
+// Inject styles on mount
+if (typeof document !== 'undefined' && !document.getElementById('admin-dashboard-styles')) {
+    const style = document.createElement('style');
+    style.id = 'admin-dashboard-styles';
+    style.textContent = DASHBOARD_CSS;
+    document.head.appendChild(style);
 }
 
-function IconCheck() {
-    return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><polyline points="20 6 9 17 4 12"></polyline></svg>;
-}
-
-function IconX() {
-    return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>;
-}
-
-function IconPhone() {
-    return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>;
-}
-
-function IconLocation() {
-    return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></svg>;
-}
-
-function IconBan() {
-    return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><line x1="4.93" y1="4.93" x2="19.07" y2="19.07" /></svg>;
-}
-
-function IconClock() {
-    return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>;
-}
+// ============== ICONS ==============
+const IconRefresh = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M23 4v6h-6M1 20v-6h6" /><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" /></svg>;
+const IconCheck = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><polyline points="20 6 9 17 4 12"></polyline></svg>;
+const IconX = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>;
+const IconPhone = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>;
+const IconLocation = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></svg>;
+const IconBan = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><line x1="4.93" y1="4.93" x2="19.07" y2="19.07" /></svg>;
+const IconClock = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>;
+const IconUsers = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>;
+const IconMenu = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="18" x2="21" y2="18" /></svg>;
+const IconOrder = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /><polyline points="10 9 9 9 8 9" /></svg>;
+const IconPlus = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>;
+const IconEdit = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" /></svg>;
+const IconTrash = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>;
+const IconWhatsApp = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z" /></svg>;
 
 // Order status configuration
 const STATUS_CONFIG = {
@@ -53,231 +74,167 @@ const STATUS_CONFIG = {
     cancelled: { label: 'Annulé', color: '#ef4444', next: null }
 };
 
-// Format date/time
-// eslint-disable-next-line no-unused-vars
-function formatDateTime(dateString) {
-    const date = new Date(dateString);
-    return date.toLocaleDateString('fr-FR', {
-        day: '2-digit',
-        month: '2-digit',
-        year: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit'
-    });
-}
+const ROLE_CONFIG = {
+    admin: { label: 'Administrateur', color: '#ef4444' },
+    manager: { label: 'Gérant', color: '#8b5cf6' },
+    equipier: { label: 'Équipier', color: '#3b82f6' },
+    client: { label: 'Client', color: '#6b7280' }
+};
 
-// Time ago
+// Time ago helper
 function timeAgo(dateString) {
-    const now = new Date();
+    if (!dateString) return '';
     const date = new Date(dateString);
-    const diffMs = now - date;
-    const diffMins = Math.floor(diffMs / 60000);
-
-    if (diffMins < 1) return 'À l\'instant';
-    if (diffMins < 60) return `Il y a ${diffMins} min`;
-    const diffHours = Math.floor(diffMins / 60);
-    if (diffHours < 24) return `Il y a ${diffHours}h`;
-    const diffDays = Math.floor(diffHours / 24);
-    return `Il y a ${diffDays} jour(s)`;
+    const now = new Date();
+    const diff = Math.floor((now - date) / 1000);
+    if (diff < 60) return 'À l\'instant';
+    if (diff < 3600) return `Il y a ${Math.floor(diff / 60)} min`;
+    if (diff < 86400) return `Il y a ${Math.floor(diff / 3600)}h`;
+    return date.toLocaleDateString('fr-FR');
 }
 
-// Order Card Component
-function OrderCard({ order, onStatusChange, onBlacklist }) {
+// ============== CONFIRMATION MODAL ==============
+function ConfirmModal({ show, title, message, confirmText, cancelText, onConfirm, onCancel, danger }) {
+    if (!show) return null;
+
+    return (
+        <div style={{
+            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+            background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center',
+            justifyContent: 'center', zIndex: 10000, padding: 20, backdropFilter: 'blur(4px)'
+        }} onClick={onCancel}>
+            <div style={{
+                background: 'var(--card)', borderRadius: 16, padding: '28px 24px',
+                maxWidth: 380, width: '100%', textAlign: 'center',
+                border: '1px solid var(--border)', boxShadow: '0 20px 60px rgba(0,0,0,0.3)'
+            }} onClick={e => e.stopPropagation()}>
+                <div style={{
+                    width: 56, height: 56, background: danger ? 'rgba(239,68,68,0.1)' : 'rgba(59,130,246,0.1)',
+                    borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    margin: '0 auto 20px', border: `2px solid ${danger ? 'rgba(239,68,68,0.2)' : 'rgba(59,130,246,0.2)'}`
+                }}>
+                    {danger ? <IconBan /> : <IconCheck />}
+                </div>
+                <h3 style={{ color: 'var(--text)', margin: '0 0 12px', fontSize: 18, fontWeight: 700 }}>{title}</h3>
+                <p style={{ color: 'var(--muted)', margin: '0 0 24px', fontSize: 14, lineHeight: 1.5 }}>{message}</p>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <button onClick={onConfirm} style={{
+                        width: '100%', padding: '14px 20px', fontSize: 15, fontWeight: 600,
+                        background: danger ? '#ef4444' : '#3b82f6', color: '#fff',
+                        border: 'none', borderRadius: 8, cursor: 'pointer'
+                    }}>{confirmText || 'Confirmer'}</button>
+                    <button onClick={onCancel} style={{
+                        width: '100%', padding: '14px 20px', fontSize: 15,
+                        background: 'transparent', border: '1px solid var(--border)',
+                        color: 'var(--muted)', borderRadius: 8, cursor: 'pointer'
+                    }}>{cancelText || 'Annuler'}</button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ============== ORDER CARD ==============
+function OrderCard({ order, onStatusChange, onBlacklist, onShowConfirm }) {
     const [isExpanded, setIsExpanded] = useState(false);
     const statusConfig = STATUS_CONFIG[order.status] || STATUS_CONFIG.pending;
 
-    const handleAdvanceStatus = async () => {
+    const handleAdvanceStatus = () => {
         if (statusConfig.next) {
-            await onStatusChange(order.id, statusConfig.next);
+            const nextLabel = STATUS_CONFIG[statusConfig.next]?.label || statusConfig.next;
+            onShowConfirm({
+                title: 'Avancer le statut',
+                message: `Passer la commande au statut "${nextLabel}" ?`,
+                onConfirm: () => onStatusChange(order.id, statusConfig.next),
+                danger: false
+            });
         }
     };
 
-    const handleCancel = async () => {
-        if (window.confirm('Êtes-vous sûr de vouloir annuler cette commande?')) {
-            await onStatusChange(order.id, 'cancelled');
-        }
+    const handleCancel = () => {
+        onShowConfirm({
+            title: 'Annuler la commande',
+            message: 'Êtes-vous sûr de vouloir annuler cette commande ? Cette action est irréversible.',
+            onConfirm: () => onStatusChange(order.id, 'cancelled'),
+            danger: true
+        });
     };
 
-    const handleBlacklist = async () => {
-        if (window.confirm(`Blacklister le numéro ${order.customer_phone}? Ce client ne pourra plus commander.`)) {
-            await onBlacklist(order.customer_phone, true);
-        }
+    const handleBlacklist = () => {
+        onShowConfirm({
+            title: 'Bloquer ce client',
+            message: `Le numéro ${order.customer_phone} sera blacklisté et ne pourra plus commander.`,
+            onConfirm: () => onBlacklist(order.customer_phone, true),
+            danger: true
+        });
+    };
+
+    // Format phone for WhatsApp (Morocco +212)
+    const getWhatsAppLink = () => {
+        const phone = order.customer_phone || '';
+        let cleaned = phone.replace(/\D/g, '');
+        if (cleaned.startsWith('0')) cleaned = '212' + cleaned.substring(1);
+        else if (!cleaned.startsWith('212')) cleaned = '212' + cleaned;
+        return `https://wa.me/${cleaned}`;
     };
 
     return (
         <div style={{
-            background: 'var(--card)',
-            border: `2px solid ${order.status === 'pending' ? statusConfig.color : 'var(--border)'}`,
-            borderRadius: 16,
-            overflow: 'hidden',
-            transition: 'all 0.3s',
-            animation: order.status === 'pending' ? 'pulse 2s infinite' : 'none'
+            background: 'var(--card)', border: `2px solid ${order.status === 'pending' ? statusConfig.color : 'var(--border)'}`,
+            borderRadius: 16, overflow: 'hidden', transition: 'all 0.3s'
         }}>
             {/* Header */}
-            <div
-                style={{
-                    padding: 16,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center'
-                }}
-                onClick={() => setIsExpanded(!isExpanded)}
-            >
+            <div style={{ padding: 16, cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}
+                onClick={() => setIsExpanded(!isExpanded)}>
                 <div style={{ flex: 1 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
                         <span style={{
-                            background: statusConfig.color,
-                            color: '#fff',
-                            padding: '4px 12px',
-                            borderRadius: 20,
-                            fontSize: 11,
-                            fontWeight: 700,
-                            textTransform: 'uppercase'
-                        }}>
-                            {statusConfig.label}
-                        </span>
-                        <span style={{ color: 'var(--accent)', fontWeight: 900, fontSize: 14 }}>
-                            #{order.order_number}
-                        </span>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-                        <span style={{ color: 'var(--text)', fontWeight: 700 }}>{order.customer_name}</span>
-                        <span style={{ color: 'var(--muted)', fontSize: 13, display: 'flex', alignItems: 'center', gap: 4 }}>
+                            background: statusConfig.color, color: '#fff', padding: '4px 10px',
+                            borderRadius: 20, fontSize: 12, fontWeight: 600
+                        }}>{statusConfig.label}</span>
+                        <span style={{ color: 'var(--muted)', fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 }}>
                             <IconClock /> {timeAgo(order.created_at)}
                         </span>
                     </div>
+                    <h4 style={{ color: 'var(--text)', margin: '0 0 4px', fontSize: 16 }}>{order.customer_name || 'Client'}</h4>
+                    <div style={{ color: 'var(--muted)', fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <IconPhone /> {order.customer_phone}
+                    </div>
                 </div>
                 <div style={{ textAlign: 'right' }}>
-                    <div style={{ color: 'var(--accent)', fontWeight: 900, fontSize: 20 }}>
-                        {order.total} DH
-                    </div>
-                    <div style={{ color: 'var(--muted)', fontSize: 12 }}>
-                        {order.items?.length || 0} article(s)
-                    </div>
+                    <div style={{ color: 'var(--accent)', fontSize: 20, fontWeight: 700 }}>{order.total} DH</div>
+                    <div style={{ color: 'var(--muted)', fontSize: 12 }}>{order.items?.length || 0} article(s)</div>
                 </div>
             </div>
 
-            {/* Expanded Details */}
+            {/* Expanded Content */}
             {isExpanded && (
-                <div style={{ borderTop: '1px solid var(--border)', padding: 16 }}>
-                    {/* Customer Info */}
-                    <div style={{
-                        display: 'grid',
-                        gridTemplateColumns: '1fr 1fr',
-                        gap: 16,
-                        marginBottom: 16
-                    }}>
-                        <div style={{
-                            background: 'var(--luxury-dark)',
-                            padding: 12,
-                            borderRadius: 10
-                        }}>
-                            <div style={{ color: 'var(--muted)', fontSize: 11, textTransform: 'uppercase', marginBottom: 4 }}>
-                                Client
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                <IconPhone />
-                                <a href={`tel:${order.customer_phone}`} style={{ color: 'var(--accent)', textDecoration: 'none', fontWeight: 600 }}>
-                                    {order.customer_phone}
-                                </a>
-                            </div>
-                        </div>
-                        <div style={{
-                            background: 'var(--luxury-dark)',
-                            padding: 12,
-                            borderRadius: 10
-                        }}>
-                            <div style={{ color: 'var(--muted)', fontSize: 11, textTransform: 'uppercase', marginBottom: 4 }}>
-                                Zone
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text)' }}>
-                                <IconLocation />
-                                {order.delivery_zone || 'N/A'}
-                            </div>
-                        </div>
-                    </div>
-
+                <div style={{ padding: '0 16px 16px', borderTop: '1px solid var(--border)' }}>
                     {/* Address */}
-                    <div style={{
-                        background: 'var(--luxury-dark)',
-                        padding: 12,
-                        borderRadius: 10,
-                        marginBottom: 16
-                    }}>
-                        <div style={{ color: 'var(--muted)', fontSize: 11, textTransform: 'uppercase', marginBottom: 4 }}>
-                            Adresse de livraison
-                        </div>
-                        <div style={{ color: 'var(--text)', fontSize: 14 }}>
-                            {order.delivery_address}
-                        </div>
+                    <div style={{ padding: '12px 0', display: 'flex', alignItems: 'flex-start', gap: 8, color: 'var(--muted)', fontSize: 13 }}>
+                        <IconLocation />
+                        <span>{order.delivery_address || 'Adresse non spécifiée'}</span>
                     </div>
 
                     {/* Items */}
-                    <div style={{ marginBottom: 16 }}>
-                        <div style={{ color: 'var(--muted)', fontSize: 11, textTransform: 'uppercase', marginBottom: 8 }}>
-                            Articles commandés
-                        </div>
-                        {order.items?.map((item, idx) => (
-                            <div key={idx} style={{
-                                display: 'flex',
-                                justifyContent: 'space-between',
-                                padding: '8px 0',
-                                borderBottom: idx < order.items.length - 1 ? '1px solid var(--border)' : 'none'
-                            }}>
-                                <span style={{ color: 'var(--text)' }}>
-                                    {item.qty}× {item.title}
-                                </span>
-                                <span style={{ color: 'var(--muted)' }}>
-                                    {item.price * item.qty} DH
-                                </span>
+                    <div style={{ background: 'rgba(255,255,255,0.03)', borderRadius: 8, padding: 12, marginBottom: 16 }}>
+                        {(order.items || []).map((item, idx) => (
+                            <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', fontSize: 13 }}>
+                                <span style={{ color: 'var(--text)' }}>{item.qty}x {item.name}</span>
+                                <span style={{ color: 'var(--muted)' }}>{item.price * item.qty} DH</span>
                             </div>
                         ))}
-                        <div style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            paddingTop: 12,
-                            marginTop: 8,
-                            borderTop: '2px solid var(--border)'
-                        }}>
-                            <span style={{ color: 'var(--text)', fontWeight: 700 }}>Total</span>
-                            <span style={{ color: 'var(--accent)', fontWeight: 900 }}>{order.total} DH</span>
-                        </div>
                     </div>
-
-                    {/* Notes */}
-                    {order.notes && (
-                        <div style={{
-                            background: 'rgba(245, 158, 11, 0.1)',
-                            border: '1px solid rgba(245, 158, 11, 0.3)',
-                            padding: 12,
-                            borderRadius: 10,
-                            marginBottom: 16
-                        }}>
-                            <div style={{ color: '#f59e0b', fontSize: 11, textTransform: 'uppercase', marginBottom: 4 }}>
-                                Notes
-                            </div>
-                            <div style={{ color: 'var(--text)', fontSize: 13 }}>
-                                {order.notes}
-                            </div>
-                        </div>
-                    )}
 
                     {/* Actions */}
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                         {statusConfig.next && (
-                            <button
-                                onClick={handleAdvanceStatus}
-                                className="btn primary"
-                                style={{
-                                    flex: 1,
-                                    padding: '12px 16px',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    gap: 8
-                                }}
-                            >
+                            <button onClick={handleAdvanceStatus} style={{
+                                flex: 1, minWidth: 120, padding: '12px 16px', background: statusConfig.color,
+                                color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer',
+                                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+                                fontWeight: 600, fontSize: 14
+                            }}>
                                 <IconCheck />
                                 {statusConfig.next === 'confirmed' ? 'Confirmer' :
                                     statusConfig.next === 'preparing' ? 'En préparation' :
@@ -288,51 +245,30 @@ function OrderCard({ order, onStatusChange, onBlacklist }) {
                         )}
 
                         {order.status !== 'cancelled' && order.status !== 'delivered' && (
-                            <button
-                                onClick={handleCancel}
-                                className="btn"
-                                style={{
-                                    padding: '12px 16px',
-                                    background: 'rgba(239, 68, 68, 0.1)',
-                                    borderColor: 'rgba(239, 68, 68, 0.3)',
-                                    color: '#ef4444',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: 8
-                                }}
-                            >
+                            <button onClick={handleCancel} style={{
+                                padding: '12px 16px', background: 'rgba(239, 68, 68, 0.1)',
+                                border: '1px solid rgba(239, 68, 68, 0.3)', color: '#ef4444',
+                                borderRadius: 8, cursor: 'pointer', display: 'flex',
+                                alignItems: 'center', gap: 8, fontSize: 14
+                            }}>
                                 <IconX /> Annuler
                             </button>
                         )}
 
-                        <button
-                            onClick={handleBlacklist}
-                            className="btn"
-                            style={{
-                                padding: '12px 16px',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 8
-                            }}
-                            title="Blacklister ce client"
-                        >
+                        <button onClick={handleBlacklist} title="Bloquer ce client" style={{
+                            padding: '12px 16px', background: 'transparent', border: '1px solid var(--border)',
+                            color: 'var(--muted)', borderRadius: 8, cursor: 'pointer'
+                        }}>
                             <IconBan />
                         </button>
 
-                        <a
-                            href={`https://wa.me/${order.customer_phone?.replace(/\+/g, '')}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="btn"
-                            style={{
-                                padding: '12px 16px',
-                                background: 'rgba(37, 211, 102, 0.1)',
-                                borderColor: 'rgba(37, 211, 102, 0.3)',
-                                color: '#25d366',
-                                textDecoration: 'none'
-                            }}
-                        >
-                            WhatsApp
+                        <a href={getWhatsAppLink()} target="_blank" rel="noopener noreferrer" style={{
+                            padding: '12px 16px', background: 'rgba(37, 211, 102, 0.1)',
+                            border: '1px solid rgba(37, 211, 102, 0.3)', color: '#25d366',
+                            borderRadius: 8, textDecoration: 'none', display: 'flex',
+                            alignItems: 'center', gap: 8, fontSize: 14
+                        }}>
+                            <IconWhatsApp /> WhatsApp
                         </a>
                     </div>
                 </div>
@@ -341,205 +277,347 @@ function OrderCard({ order, onStatusChange, onBlacklist }) {
     );
 }
 
-// Stats Card
+// ============== USERS TAB ==============
+function UsersTab({ onShowConfirm }) {
+    const [users, setUsers] = useState([]);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        loadUsers();
+    }, []);
+
+    const loadUsers = async () => {
+        setLoading(true);
+        const result = await getUsers();
+        setUsers(result.users || []);
+        setLoading(false);
+    };
+
+    const handleRoleChange = (user, newRole) => {
+        onShowConfirm({
+            title: 'Changer le rôle',
+            message: `Changer le rôle de ${user.email} en "${ROLE_CONFIG[newRole]?.label}" ?`,
+            onConfirm: async () => {
+                const result = await updateUserRole(user.id, newRole);
+                if (result.success) loadUsers();
+            },
+            danger: false
+        });
+    };
+
+    if (loading) {
+        return <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>Chargement des utilisateurs...</div>;
+    }
+
+    return (
+        <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+                <h3 style={{ color: 'var(--text)', margin: 0 }}>Utilisateurs ({users.length})</h3>
+                <button onClick={loadUsers} className="btn" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <IconRefresh /> Actualiser
+                </button>
+            </div>
+
+            {users.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>Aucun utilisateur trouvé</div>
+            ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    {users.map(user => (
+                        <div key={user.id} style={{
+                            background: 'var(--card)', border: '1px solid var(--border)',
+                            borderRadius: 12, padding: 16, display: 'flex', justifyContent: 'space-between',
+                            alignItems: 'center', flexWrap: 'wrap', gap: 12
+                        }}>
+                            <div>
+                                <div style={{ color: 'var(--text)', fontWeight: 600, marginBottom: 4 }}>
+                                    {user.full_name || user.email?.split('@')[0] || 'Utilisateur'}
+                                </div>
+                                <div style={{ color: 'var(--muted)', fontSize: 13 }}>{user.email}</div>
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                                <span style={{
+                                    background: ROLE_CONFIG[user.role]?.color || '#6b7280',
+                                    color: '#fff', padding: '4px 12px', borderRadius: 20, fontSize: 12, fontWeight: 600
+                                }}>
+                                    {ROLE_CONFIG[user.role]?.label || 'Client'}
+                                </span>
+                                <select
+                                    value={user.role || 'client'}
+                                    onChange={(e) => handleRoleChange(user, e.target.value)}
+                                    style={{
+                                        padding: '8px 12px', background: 'var(--bg)', color: 'var(--text)',
+                                        border: '1px solid var(--border)', borderRadius: 8, fontSize: 13
+                                    }}
+                                >
+                                    <option value="client">Client</option>
+                                    <option value="equipier">Équipier</option>
+                                    <option value="manager">Gérant</option>
+                                    <option value="admin">Administrateur</option>
+                                </select>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
+
+// ============== MENU TAB ==============
+function MenuTab({ onShowConfirm }) {
+    const [items, setItems] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [showForm, setShowForm] = useState(false);
+    const [editItem, setEditItem] = useState(null);
+    const [form, setForm] = useState({ name: '', description: '', price: '', category: '', image_url: '' });
+
+    useEffect(() => {
+        loadMenu();
+    }, []);
+
+    const loadMenu = async () => {
+        setLoading(true);
+        const result = await getMenuItems();
+        setItems(result.items || []);
+        setLoading(false);
+    };
+
+    const handleSubmit = async () => {
+        if (!form.name || !form.price || !form.category) return;
+
+        const itemData = {
+            name: form.name,
+            description: form.description,
+            price: parseFloat(form.price),
+            category: form.category,
+            image_url: form.image_url
+        };
+
+        let result;
+        if (editItem) {
+            result = await updateMenuItem(editItem.id, itemData);
+        } else {
+            result = await createMenuItem(itemData);
+        }
+
+        if (result.success) {
+            setShowForm(false);
+            setEditItem(null);
+            setForm({ name: '', description: '', price: '', category: '', image_url: '' });
+            loadMenu();
+        }
+    };
+
+    const handleEdit = (item) => {
+        setEditItem(item);
+        setForm({
+            name: item.name,
+            description: item.description || '',
+            price: item.price.toString(),
+            category: item.category,
+            image_url: item.image_url || ''
+        });
+        setShowForm(true);
+    };
+
+    const handleDelete = (item) => {
+        onShowConfirm({
+            title: 'Supprimer cet article',
+            message: `Êtes-vous sûr de vouloir supprimer "${item.name}" du menu ?`,
+            onConfirm: async () => {
+                const result = await deleteMenuItem(item.id);
+                if (result.success) loadMenu();
+            },
+            danger: true
+        });
+    };
+
+    if (loading) {
+        return <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>Chargement du menu...</div>;
+    }
+
+    return (
+        <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
+                <h3 style={{ color: 'var(--text)', margin: 0 }}>Menu ({items.length} articles)</h3>
+                <div style={{ display: 'flex', gap: 12 }}>
+                    <button onClick={() => { setEditItem(null); setForm({ name: '', description: '', price: '', category: '', image_url: '' }); setShowForm(true); }}
+                        className="btn" style={{ background: 'var(--accent)', color: 'white', display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <IconPlus /> Ajouter
+                    </button>
+                    <button onClick={loadMenu} className="btn" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <IconRefresh /> Actualiser
+                    </button>
+                </div>
+            </div>
+
+            {/* Form Modal */}
+            {showForm && (
+                <div style={{
+                    position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+                    background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center',
+                    justifyContent: 'center', zIndex: 10000, padding: 20
+                }} onClick={() => setShowForm(false)}>
+                    <div style={{
+                        background: 'var(--card)', borderRadius: 16, padding: 24,
+                        maxWidth: 450, width: '100%', maxHeight: '90vh', overflow: 'auto'
+                    }} onClick={e => e.stopPropagation()}>
+                        <h3 style={{ color: 'var(--text)', margin: '0 0 20px' }}>
+                            {editItem ? 'Modifier l\'article' : 'Ajouter un article'}
+                        </h3>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                            <input placeholder="Nom de l'article *" value={form.name}
+                                onChange={e => setForm({ ...form, name: e.target.value })}
+                                style={{ padding: 14, background: 'var(--bg)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 15 }} />
+                            <input placeholder="Description" value={form.description}
+                                onChange={e => setForm({ ...form, description: e.target.value })}
+                                style={{ padding: 14, background: 'var(--bg)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 15 }} />
+                            <input placeholder="Prix (DH) *" type="number" value={form.price}
+                                onChange={e => setForm({ ...form, price: e.target.value })}
+                                style={{ padding: 14, background: 'var(--bg)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 15 }} />
+                            <select value={form.category} onChange={e => setForm({ ...form, category: e.target.value })}
+                                style={{ padding: 14, background: 'var(--bg)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 15 }}>
+                                <option value="">Catégorie *</option>
+                                <option value="poulet">Poulet</option>
+                                <option value="accompagnements">Accompagnements</option>
+                                <option value="boissons">Boissons</option>
+                                <option value="desserts">Desserts</option>
+                                <option value="menus">Menus</option>
+                            </select>
+                            <input placeholder="URL de l'image" value={form.image_url}
+                                onChange={e => setForm({ ...form, image_url: e.target.value })}
+                                style={{ padding: 14, background: 'var(--bg)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 15 }} />
+                            <div style={{ display: 'flex', gap: 12, marginTop: 8 }}>
+                                <button onClick={handleSubmit} style={{
+                                    flex: 1, padding: 14, background: 'var(--accent)', color: 'white',
+                                    border: 'none', borderRadius: 8, fontWeight: 600, cursor: 'pointer'
+                                }}>{editItem ? 'Modifier' : 'Ajouter'}</button>
+                                <button onClick={() => setShowForm(false)} style={{
+                                    flex: 1, padding: 14, background: 'transparent',
+                                    border: '1px solid var(--border)', color: 'var(--muted)', borderRadius: 8, cursor: 'pointer'
+                                }}>Annuler</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Items Grid */}
+            {items.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>
+                    Aucun article dans le menu. Cliquez sur "Ajouter" pour commencer.
+                </div>
+            ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>
+                    {items.map(item => (
+                        <div key={item.id} style={{
+                            background: 'var(--card)', border: '1px solid var(--border)',
+                            borderRadius: 12, overflow: 'hidden'
+                        }}>
+                            {item.image_url && (
+                                <div style={{ height: 120, background: `url(${item.image_url}) center/cover`, opacity: item.is_available ? 1 : 0.5 }} />
+                            )}
+                            <div style={{ padding: 16 }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
+                                    <h4 style={{ color: 'var(--text)', margin: 0, fontSize: 15 }}>{item.name}</h4>
+                                    <span style={{ color: 'var(--accent)', fontWeight: 700 }}>{item.price} DH</span>
+                                </div>
+                                {item.description && <p style={{ color: 'var(--muted)', fontSize: 13, margin: '0 0 12px' }}>{item.description}</p>}
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <span style={{
+                                        background: 'rgba(255,255,255,0.1)', padding: '4px 10px',
+                                        borderRadius: 20, fontSize: 11, color: 'var(--muted)', textTransform: 'capitalize'
+                                    }}>{item.category}</span>
+                                    <div style={{ display: 'flex', gap: 8 }}>
+                                        <button onClick={() => handleEdit(item)} style={{
+                                            padding: 8, background: 'transparent', border: '1px solid var(--border)',
+                                            color: 'var(--text)', borderRadius: 6, cursor: 'pointer'
+                                        }}><IconEdit /></button>
+                                        <button onClick={() => handleDelete(item)} style={{
+                                            padding: 8, background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)',
+                                            color: '#ef4444', borderRadius: 6, cursor: 'pointer'
+                                        }}><IconTrash /></button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
+
+// ============== STATS CARD ==============
 function StatsCard({ title, value, color, icon }) {
     return (
         <div style={{
-            background: 'var(--card)',
-            border: '2px solid var(--border)',
-            borderRadius: 16,
-            padding: 20,
-            textAlign: 'center'
+            background: 'var(--card)', border: '2px solid var(--border)', borderRadius: 16,
+            padding: 20, display: 'flex', alignItems: 'center', gap: 16
         }}>
-            <div style={{ color: 'var(--muted)', fontSize: 12, textTransform: 'uppercase', marginBottom: 8 }}>
-                {title}
-            </div>
-            <div style={{ color: color || 'var(--accent)', fontSize: 32, fontWeight: 900 }}>
-                {value}
+            <div style={{
+                width: 48, height: 48, background: `${color}20`, borderRadius: 12,
+                display: 'flex', alignItems: 'center', justifyContent: 'center', color
+            }}>{icon}</div>
+            <div>
+                <div style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 4 }}>{title}</div>
+                <div style={{ color: 'var(--text)', fontSize: 28, fontWeight: 800 }}>{value}</div>
             </div>
         </div>
     );
 }
 
-// Main Admin Dashboard
+// ============== MAIN DASHBOARD ==============
 export default function AdminDashboard() {
+    const [activeTab, setActiveTab] = useState('orders');
     const [orders, setOrders] = useState([]);
-    const [isLoading, setIsLoading] = useState(true);
     const [filter, setFilter] = useState('all');
-    const [error, setError] = useState(null);
+    const [isLoading, setIsLoading] = useState(true);
+    const [confirmModal, setConfirmModal] = useState({ show: false, title: '', message: '', onConfirm: null, danger: false });
 
-    // Load orders: always try Supabase first, then merge with localStorage so admin sees all orders
+    // Load orders
     const loadOrders = useCallback(async () => {
         setIsLoading(true);
-        setError(null);
-
-        const localOrders = JSON.parse(localStorage.getItem('coq_orders') || '[]');
-        const localById = new Map(localOrders.map(o => [o.id, o]));
-
-        try {
-            if (isSupabaseConfigured()) {
-                const result = await getOrders();
-                if (result.success && Array.isArray(result.orders)) {
-                    const supabaseById = new Map(result.orders.map(o => [o.id, o]));
-                    // Merge: Supabase rows take precedence; add any local-only orders
-                    localById.forEach((o, id) => {
-                        if (!supabaseById.has(id)) supabaseById.set(id, o);
-                    });
-                    const merged = Array.from(supabaseById.values())
-                        .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
-                    setOrders(merged);
-                } else {
-                    setOrders(localOrders.slice().reverse());
-                    if (result && !result.success) setError(result.error);
-                }
-            } else {
-                setOrders(localOrders.slice().reverse());
-            }
-        } catch (err) {
-            setError(err.message);
-            setOrders(localOrders.slice().reverse());
+        if (isSupabaseConfigured()) {
+            const result = await getOrders();
+            if (result.success) setOrders(result.orders);
         }
-
         setIsLoading(false);
     }, []);
 
-    // Initial load
     useEffect(() => {
         loadOrders();
+        // Subscribe to real-time updates
+        let subscription;
+        if (isSupabaseConfigured()) {
+            subscription = subscribeToOrders(() => loadOrders());
+        }
+        return () => { if (subscription) subscription.unsubscribe(); };
     }, [loadOrders]);
-
-    // Real-time subscription
-    useEffect(() => {
-        if (!isSupabaseConfigured()) return;
-
-        const subscription = subscribeToOrders((payload) => {
-            if (payload.eventType === 'INSERT') {
-                setOrders(prev => [payload.new, ...prev]);
-                // Play notification sound (optional)
-                try {
-                    new Audio('/notification.mp3').play();
-                } catch (e) { /* ignore */ }
-            } else if (payload.eventType === 'UPDATE') {
-                setOrders(prev => prev.map(o =>
-                    o.id === payload.new.id ? payload.new : o
-                ));
-            }
-        });
-
-        return () => {
-            subscription?.unsubscribe();
-        };
-    }, []);
 
     // Handle status change
     const handleStatusChange = async (orderId, newStatus) => {
-        try {
-            if (isSupabaseConfigured()) {
-                const result = await updateOrderStatus(orderId, newStatus);
-                if (result.success) {
-                    setOrders(prev => prev.map(o =>
-                        o.id === orderId ? { ...o, status: newStatus } : o
-                    ));
-                }
-            } else {
-                // Local update
-                setOrders(prev => prev.map(o =>
-                    o.id === orderId ? { ...o, status: newStatus } : o
-                ));
-                // Update localStorage
-                const localOrders = JSON.parse(localStorage.getItem('coq_orders') || '[]');
-                const updated = localOrders.map(o =>
-                    o.id === orderId ? { ...o, status: newStatus } : o
-                );
-                localStorage.setItem('coq_orders', JSON.stringify(updated));
-            }
-        } catch (err) {
-            alert('Erreur: ' + err.message);
-        }
+        const result = await updateOrderStatus(orderId, newStatus);
+        if (result.success) loadOrders();
+        setConfirmModal({ show: false });
     };
 
     // Handle blacklist
     const handleBlacklist = async (phone, blacklist) => {
-        try {
-            if (isSupabaseConfigured()) {
-                await setCustomerBlacklist(phone, blacklist);
-            }
-            alert(`Client ${phone} ${blacklist ? 'blacklisté' : 'débloqué'}`);
-        } catch (err) {
-            alert('Erreur: ' + err.message);
-        }
+        await setCustomerBlacklist(phone, blacklist);
+        setConfirmModal({ show: false });
     };
 
-    // Generate demo orders for testing
-    const generateDemoOrders = () => {
-        const demoOrders = [
-            {
-                id: `demo-${Date.now()}-1`,
-                customer_name: 'Ahmed Benali',
-                customer_phone: '0612345678',
-                delivery_address: '123 Rue Mohammed V, Agdal',
-                city: 'Agdal',
-                items: [
-                    { id: 1, name: 'Poulet Rôti Entier', qty: 2, price: 85 },
-                    { id: 2, name: 'Frites Maison', qty: 2, price: 25 }
-                ],
-                total: 220,
-                status: 'pending',
-                created_at: new Date().toISOString()
-            },
-            {
-                id: `demo-${Date.now()}-2`,
-                customer_name: 'Fatima Zahra',
-                customer_phone: '0698765432',
-                delivery_address: '45 Avenue Hassan II, Hay Riad',
-                city: 'Hay Riad',
-                items: [
-                    { id: 3, name: 'Demi Poulet', qty: 1, price: 50 },
-                    { id: 4, name: 'Salade Coq', qty: 1, price: 35 },
-                    { id: 5, name: 'Coca Cola', qty: 2, price: 15 }
-                ],
-                total: 115,
-                status: 'confirmed',
-                created_at: new Date(Date.now() - 1800000).toISOString() // 30 min ago
-            },
-            {
-                id: `demo-${Date.now()}-3`,
-                customer_name: 'Karim Alami',
-                customer_phone: '0655443322',
-                delivery_address: '78 Bd Zerktouni, Hassan',
-                city: 'Hassan',
-                items: [
-                    { id: 1, name: 'Poulet Rôti Entier', qty: 3, price: 85 },
-                    { id: 6, name: 'Riz Basmati', qty: 3, price: 20 }
-                ],
-                total: 315,
-                status: 'preparing',
-                created_at: new Date(Date.now() - 3600000).toISOString() // 1 hour ago
-            },
-            {
-                id: `demo-${Date.now()}-4`,
-                customer_name: 'Samira Mokhtar',
-                customer_phone: '0677889900',
-                delivery_address: '12 Rue Ibn Sina, Salé',
-                city: 'Salé',
-                items: [
-                    { id: 7, name: 'Menu Famille', qty: 1, price: 250 }
-                ],
-                total: 250,
-                status: 'delivered',
-                created_at: new Date(Date.now() - 7200000).toISOString() // 2 hours ago
-            }
-        ];
-
-        localStorage.setItem('coq_orders', JSON.stringify(demoOrders));
-        setOrders(demoOrders);
-        alert('4 commandes démo créées !');
+    // Show confirmation modal
+    const showConfirm = (config) => {
+        setConfirmModal({
+            show: true,
+            title: config.title,
+            message: config.message,
+            onConfirm: config.onConfirm,
+            danger: config.danger || false
+        });
     };
-
-    // Filter orders
-    const filteredOrders = filter === 'all'
-        ? orders
-        : orders.filter(o => o.status === filter);
 
     // Stats
     const stats = {
@@ -549,178 +627,107 @@ export default function AdminDashboard() {
             const orderDate = new Date(o.created_at).toDateString();
             return orderDate === new Date().toDateString();
         }).length,
-        revenue: orders
-            .filter(o => o.status === 'delivered')
-            .reduce((sum, o) => sum + (o.total || 0), 0)
+        revenue: orders.filter(o => o.status === 'delivered').reduce((sum, o) => sum + (o.total || 0), 0)
     };
 
+    const filteredOrders = filter === 'all' ? orders : orders.filter(o => o.status === filter);
+
     return (
-        <div className="container" style={{ paddingTop: 40, minHeight: '80vh' }}>
+        <div className="container" style={{ paddingTop: 40, paddingBottom: 60, minHeight: '80vh' }}>
+            {/* Confirmation Modal */}
+            <ConfirmModal
+                show={confirmModal.show}
+                title={confirmModal.title}
+                message={confirmModal.message}
+                onConfirm={confirmModal.onConfirm}
+                onCancel={() => setConfirmModal({ show: false })}
+                danger={confirmModal.danger}
+            />
+
             {/* Header */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 32 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 32, flexWrap: 'wrap', gap: 16 }}>
                 <div>
                     <h2 style={{ color: 'var(--text)', marginBottom: 8 }}>
                         <span>Tableau de</span> <span style={{ color: 'var(--accent)' }}>Bord</span>
                     </h2>
-                    <p style={{ color: 'var(--muted)', fontSize: 14 }}>
-                        Gérez vos commandes en temps réel
-                    </p>
+                    <p style={{ color: 'var(--muted)', fontSize: 14 }}>Gestion complète de votre restaurant</p>
                 </div>
-                <div style={{ display: 'flex', gap: 12 }}>
-                    <button
-                        onClick={generateDemoOrders}
-                        className="btn"
-                        style={{ background: 'var(--accent)', color: 'white' }}
-                    >
-                        + Démo
-                    </button>
-                    <button
-                        onClick={loadOrders}
-                        className="btn"
-                        style={{ display: 'flex', alignItems: 'center', gap: 8 }}
-                        disabled={isLoading}
-                    >
-                        <IconRefresh /> {isLoading ? 'Chargement...' : 'Actualiser'}
-                    </button>
-                    <Link to="/" className="btn" style={{ textDecoration: 'none' }}>
-                        Retour au Site
-                    </Link>
-                </div>
+                <Link to="/" className="btn" style={{ textDecoration: 'none' }}>Retour au Site</Link>
             </div>
 
-            {/* Supabase Status */}
-            {!isSupabaseConfigured() && (
-                <div style={{
-                    background: 'rgba(245, 158, 11, 0.1)',
-                    border: '2px solid rgba(245, 158, 11, 0.3)',
-                    borderRadius: 12,
-                    padding: 16,
-                    marginBottom: 24,
-                    color: '#f59e0b',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 12
-                }}>
-                    <IconBan />
-                    <div>
-                        <strong>Mode hors-ligne</strong>: Supabase n'est pas configuré. Les commandes sont sauvegardées localement.
-                        <br />
-                        <span style={{ fontSize: 13 }}>Configurez vos clés Supabase dans <code>src/supabaseClient.js</code></span>
-                    </div>
-                </div>
-            )}
-
-            {/* Stats */}
-            <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-                gap: 16,
-                marginBottom: 32
-            }}>
-                <StatsCard title="Total" value={stats.total} color="var(--text)" />
-                <StatsCard title="En attente" value={stats.pending} color="#f59e0b" />
-                <StatsCard title="Aujourd'hui" value={stats.today} color="#3b82f6" />
-                <StatsCard title="Revenus" value={`${stats.revenue} DH`} color="#22c55e" />
-            </div>
-
-            {/* Filter Tabs */}
-            <div style={{
-                display: 'flex',
-                gap: 8,
-                marginBottom: 24,
-                overflowX: 'auto',
-                paddingBottom: 8
-            }}>
+            {/* Tabs */}
+            <div style={{ display: 'flex', gap: 8, marginBottom: 24, overflowX: 'auto', paddingBottom: 8 }}>
                 {[
-                    { id: 'all', label: 'Tous' },
-                    { id: 'pending', label: 'En attente' },
-                    { id: 'confirmed', label: 'Confirmés' },
-                    { id: 'preparing', label: 'En préparation' },
-                    { id: 'delivering', label: 'En livraison' },
-                    { id: 'delivered', label: 'Livrés' },
-                    { id: 'cancelled', label: 'Annulés' }
+                    { id: 'orders', label: 'Commandes', icon: <IconOrder /> },
+                    { id: 'users', label: 'Utilisateurs', icon: <IconUsers /> },
+                    { id: 'menu', label: 'Menu', icon: <IconMenu /> }
                 ].map(tab => (
-                    <button
-                        key={tab.id}
-                        onClick={() => setFilter(tab.id)}
-                        style={{
-                            padding: '10px 20px',
-                            borderRadius: 10,
-                            border: '2px solid',
-                            borderColor: filter === tab.id ? 'var(--accent)' : 'var(--border)',
-                            background: filter === tab.id ? 'rgba(220,20,20,0.1)' : 'var(--card)',
-                            color: filter === tab.id ? 'var(--accent)' : 'var(--text)',
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                            whiteSpace: 'nowrap',
-                            transition: 'all 0.3s'
-                        }}
-                    >
-                        {tab.label}
-                        {tab.id !== 'all' && (
-                            <span style={{
-                                marginLeft: 8,
-                                background: 'var(--luxury-dark)',
-                                padding: '2px 8px',
-                                borderRadius: 10,
-                                fontSize: 12
-                            }}>
-                                {orders.filter(o => o.status === tab.id).length}
-                            </span>
-                        )}
+                    <button key={tab.id} onClick={() => setActiveTab(tab.id)} style={{
+                        padding: '12px 20px', background: activeTab === tab.id ? 'var(--accent)' : 'var(--card)',
+                        color: activeTab === tab.id ? '#fff' : 'var(--text)', border: '1px solid var(--border)',
+                        borderRadius: 8, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8,
+                        fontWeight: 600, fontSize: 14, whiteSpace: 'nowrap'
+                    }}>
+                        {tab.icon} {tab.label}
                     </button>
                 ))}
             </div>
 
-            {/* Error message */}
-            {error && (
-                <div style={{
-                    background: 'rgba(239, 68, 68, 0.1)',
-                    border: '2px solid rgba(239, 68, 68, 0.3)',
-                    borderRadius: 12,
-                    padding: 16,
-                    marginBottom: 24,
-                    color: '#ef4444'
-                }}>
-                    Erreur: {error}
-                </div>
+            {/* Orders Tab */}
+            {activeTab === 'orders' && (
+                <>
+                    {/* Stats */}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 16, marginBottom: 24 }}>
+                        <StatsCard title="Total Commandes" value={stats.total} color="#3b82f6" icon={<IconOrder />} />
+                        <StatsCard title="En Attente" value={stats.pending} color="#f59e0b" icon={<IconClock />} />
+                        <StatsCard title="Aujourd'hui" value={stats.today} color="#10b981" icon={<IconCheck />} />
+                        <StatsCard title="Revenus" value={`${stats.revenue} DH`} color="#8b5cf6" icon={<IconOrder />} />
+                    </div>
+
+                    {/* Filter & Refresh */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
+                        <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 8 }}>
+                            {['all', 'pending', 'confirmed', 'preparing', 'delivering', 'delivered'].map(status => (
+                                <button key={status} onClick={() => setFilter(status)} style={{
+                                    padding: '8px 16px', background: filter === status ? (STATUS_CONFIG[status]?.color || 'var(--accent)') : 'var(--card)',
+                                    color: filter === status ? '#fff' : 'var(--muted)', border: '1px solid var(--border)',
+                                    borderRadius: 20, cursor: 'pointer', fontSize: 13, fontWeight: 500, whiteSpace: 'nowrap'
+                                }}>
+                                    {status === 'all' ? 'Tous' : STATUS_CONFIG[status]?.label}
+                                </button>
+                            ))}
+                        </div>
+                        <button onClick={loadOrders} className="btn" style={{ display: 'flex', alignItems: 'center', gap: 8 }} disabled={isLoading}>
+                            <IconRefresh /> {isLoading ? 'Chargement...' : 'Actualiser'}
+                        </button>
+                    </div>
+
+                    {/* Orders List */}
+                    {filteredOrders.length === 0 ? (
+                        <div style={{ textAlign: 'center', padding: 60, color: 'var(--muted)' }}>
+                            {isLoading ? 'Chargement...' : 'Aucune commande trouvée'}
+                        </div>
+                    ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                            {filteredOrders.map(order => (
+                                <OrderCard
+                                    key={order.id}
+                                    order={order}
+                                    onStatusChange={handleStatusChange}
+                                    onBlacklist={handleBlacklist}
+                                    onShowConfirm={showConfirm}
+                                />
+                            ))}
+                        </div>
+                    )}
+                </>
             )}
 
-            {/* Orders List */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                {isLoading ? (
-                    <div style={{ textAlign: 'center', padding: 60, color: 'var(--muted)' }}>
-                        Chargement des commandes...
-                    </div>
-                ) : filteredOrders.length === 0 ? (
-                    <div style={{
-                        textAlign: 'center',
-                        padding: 60,
-                        background: 'var(--card)',
-                        borderRadius: 16,
-                        color: 'var(--muted)'
-                    }}>
-                        Aucune commande {filter !== 'all' ? `${STATUS_CONFIG[filter]?.label?.toLowerCase() || ''}` : ''}
-                    </div>
-                ) : (
-                    filteredOrders.map(order => (
-                        <OrderCard
-                            key={order.id}
-                            order={order}
-                            onStatusChange={handleStatusChange}
-                            onBlacklist={handleBlacklist}
-                        />
-                    ))
-                )}
-            </div>
+            {/* Users Tab */}
+            {activeTab === 'users' && <UsersTab onShowConfirm={showConfirm} />}
 
-            {/* Pulse animation for pending orders */}
-            <style>{`
-        @keyframes pulse {
-          0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.4); }
-          50% { box-shadow: 0 0 0 10px rgba(245, 158, 11, 0); }
-        }
-      `}</style>
+            {/* Menu Tab */}
+            {activeTab === 'menu' && <MenuTab onShowConfirm={showConfirm} />}
         </div>
     );
 }

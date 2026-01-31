@@ -800,20 +800,36 @@ function Header({ cartCount, user, profile, onLogout }) {
             <p style={{ color: 'var(--muted)', margin: '0 0 24px', fontSize: 14, lineHeight: 1.5 }}>
               Vous allez être déconnecté de votre compte Coq Magic.
             </p>
-            <div style={{ display: 'flex', gap: 12 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <button
+                onClick={confirmLogout}
+                className="btn"
+                style={{
+                  width: '100%',
+                  padding: '14px 20px',
+                  fontSize: 15,
+                  fontWeight: 600,
+                  background: '#ef4444',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: 8
+                }}
+              >
+                Déconnexion
+              </button>
               <button
                 onClick={cancelLogout}
                 className="btn"
-                style={{ flex: 1, padding: '12px 16px', fontSize: 14 }}
+                style={{
+                  width: '100%',
+                  padding: '14px 20px',
+                  fontSize: 15,
+                  background: 'transparent',
+                  border: '1px solid var(--border)',
+                  color: 'var(--muted)'
+                }}
               >
                 Annuler
-              </button>
-              <button
-                onClick={confirmLogout}
-                className="btn primary"
-                style={{ flex: 1, padding: '12px 16px', fontSize: 14 }}
-              >
-                Déconnexion
               </button>
             </div>
           </div>

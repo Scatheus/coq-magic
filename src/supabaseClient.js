@@ -393,4 +393,138 @@ export function formatMoroccanPhone(phone) {
     return phone; // Return original if can't parse
 }
 
+// ================== USER MANAGEMENT FUNCTIONS ==================
+
+/**
+ * Get all users from user_profiles
+ * @returns {Array} List of users with their profiles
+ */
+export async function getUsers() {
+    try {
+        const { data, error } = await supabase
+            .from('user_profiles')
+            .select('*')
+            .order('created_at', { ascending: false });
+
+        if (error) throw error;
+        return { success: true, users: data || [] };
+    } catch (error) {
+        console.error('Error fetching users:', error);
+        return { success: false, error: error.message, users: [] };
+    }
+}
+
+/**
+ * Update user role
+ * @param {string} userId - User ID
+ * @param {string} newRole - New role (admin, manager, equipier, client)
+ */
+export async function updateUserRole(userId, newRole) {
+    try {
+        const { data, error } = await supabase
+            .from('user_profiles')
+            .update({ role: newRole })
+            .eq('id', userId)
+            .select()
+            .single();
+
+        if (error) throw error;
+        return { success: true, user: data };
+    } catch (error) {
+        console.error('Error updating user role:', error);
+        return { success: false, error: error.message };
+    }
+}
+
+// ================== MENU FUNCTIONS ==================
+
+/**
+ * Get all menu items
+ * @returns {Array} List of menu items
+ */
+export async function getMenuItems() {
+    try {
+        const { data, error } = await supabase
+            .from('menu_items')
+            .select('*')
+            .order('category')
+            .order('name');
+
+        if (error) throw error;
+        return { success: true, items: data || [] };
+    } catch (error) {
+        console.error('Error fetching menu items:', error);
+        return { success: false, error: error.message, items: [] };
+    }
+}
+
+/**
+ * Create a new menu item
+ * @param {Object} item - Menu item data
+ */
+export async function createMenuItem(item) {
+    try {
+        const { data, error } = await supabase
+            .from('menu_items')
+            .insert([{
+                name: item.name,
+                description: item.description || '',
+                price: item.price,
+                category: item.category,
+                image_url: item.image_url || '',
+                is_available: item.is_available !== false
+            }])
+            .select()
+            .single();
+
+        if (error) throw error;
+        return { success: true, item: data };
+    } catch (error) {
+        console.error('Error creating menu item:', error);
+        return { success: false, error: error.message };
+    }
+}
+
+/**
+ * Update a menu item
+ * @param {string} itemId - Menu item ID
+ * @param {Object} updates - Fields to update
+ */
+export async function updateMenuItem(itemId, updates) {
+    try {
+        const { data, error } = await supabase
+            .from('menu_items')
+            .update(updates)
+            .eq('id', itemId)
+            .select()
+            .single();
+
+        if (error) throw error;
+        return { success: true, item: data };
+    } catch (error) {
+        console.error('Error updating menu item:', error);
+        return { success: false, error: error.message };
+    }
+}
+
+/**
+ * Delete a menu item
+ * @param {string} itemId - Menu item ID
+ */
+export async function deleteMenuItem(itemId) {
+    try {
+        const { error } = await supabase
+            .from('menu_items')
+            .delete()
+            .eq('id', itemId);
+
+        if (error) throw error;
+        return { success: true };
+    } catch (error) {
+        console.error('Error deleting menu item:', error);
+        return { success: false, error: error.message };
+    }
+}
+
 export default supabase;
+
