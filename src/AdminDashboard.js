@@ -95,7 +95,20 @@ function timeAgo(dateString) {
 
 // ============== CONFIRMATION MODAL ==============
 function ConfirmModal({ show, title, message, confirmText, cancelText, onConfirm, onCancel, danger }) {
+    const [loading, setLoading] = useState(false);
+
     if (!show) return null;
+
+    const handleConfirm = async () => {
+        setLoading(true);
+        try {
+            await onConfirm();
+        } catch (err) {
+            console.error('Confirm action error:', err);
+        }
+        setLoading(false);
+        onCancel(); // Close modal after action
+    };
 
     return (
         <div style={{
@@ -118,12 +131,13 @@ function ConfirmModal({ show, title, message, confirmText, cancelText, onConfirm
                 <h3 style={{ color: 'var(--text)', margin: '0 0 12px', fontSize: 18, fontWeight: 700 }}>{title}</h3>
                 <p style={{ color: 'var(--muted)', margin: '0 0 24px', fontSize: 14, lineHeight: 1.5 }}>{message}</p>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    <button onClick={onConfirm} style={{
+                    <button onClick={handleConfirm} disabled={loading} style={{
                         width: '100%', padding: '14px 20px', fontSize: 15, fontWeight: 600,
                         background: danger ? '#ef4444' : '#3b82f6', color: '#fff',
-                        border: 'none', borderRadius: 8, cursor: 'pointer'
-                    }}>{confirmText || 'Confirmer'}</button>
-                    <button onClick={onCancel} style={{
+                        border: 'none', borderRadius: 8, cursor: loading ? 'wait' : 'pointer',
+                        opacity: loading ? 0.7 : 1
+                    }}>{loading ? 'Chargement...' : (confirmText || 'Confirmer')}</button>
+                    <button onClick={onCancel} disabled={loading} style={{
                         width: '100%', padding: '14px 20px', fontSize: 15,
                         background: 'transparent', border: '1px solid var(--border)',
                         color: 'var(--muted)', borderRadius: 8, cursor: 'pointer'
@@ -369,7 +383,7 @@ function MenuTab({ onShowConfirm }) {
     const [loading, setLoading] = useState(true);
     const [showForm, setShowForm] = useState(false);
     const [editItem, setEditItem] = useState(null);
-    const [form, setForm] = useState({ name: '', description: '', price: '', category: '', image_url: '' });
+    const [form, setForm] = useState({ title: '', description: '', price: '', category: '', image_url: '' });
 
     useEffect(() => {
         loadMenu();
@@ -383,10 +397,10 @@ function MenuTab({ onShowConfirm }) {
     };
 
     const handleSubmit = async () => {
-        if (!form.name || !form.price || !form.category) return;
+        if (!form.title || !form.price || !form.category) return;
 
         const itemData = {
-            name: form.name,
+            title: form.title,
             description: form.description,
             price: parseFloat(form.price),
             category: form.category,
@@ -403,7 +417,7 @@ function MenuTab({ onShowConfirm }) {
         if (result.success) {
             setShowForm(false);
             setEditItem(null);
-            setForm({ name: '', description: '', price: '', category: '', image_url: '' });
+            setForm({ title: '', description: '', price: '', category: '', image_url: '' });
             loadMenu();
         }
     };
@@ -411,7 +425,7 @@ function MenuTab({ onShowConfirm }) {
     const handleEdit = (item) => {
         setEditItem(item);
         setForm({
-            name: item.name,
+            title: item.title,
             description: item.description || '',
             price: item.price.toString(),
             category: item.category,
@@ -423,7 +437,7 @@ function MenuTab({ onShowConfirm }) {
     const handleDelete = (item) => {
         onShowConfirm({
             title: 'Supprimer cet article',
-            message: `Êtes-vous sûr de vouloir supprimer "${item.name}" du menu ?`,
+            message: `Êtes-vous sûr de vouloir supprimer "${item.title}" du menu ?`,
             onConfirm: async () => {
                 const result = await deleteMenuItem(item.id);
                 if (result.success) loadMenu();
@@ -441,7 +455,7 @@ function MenuTab({ onShowConfirm }) {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
                 <h3 style={{ color: 'var(--text)', margin: 0 }}>Menu ({items.length} articles)</h3>
                 <div style={{ display: 'flex', gap: 12 }}>
-                    <button onClick={() => { setEditItem(null); setForm({ name: '', description: '', price: '', category: '', image_url: '' }); setShowForm(true); }}
+                    <button onClick={() => { setEditItem(null); setForm({ title: '', description: '', price: '', category: '', image_url: '' }); setShowForm(true); }}
                         className="btn" style={{ background: 'var(--accent)', color: 'white', display: 'flex', alignItems: 'center', gap: 8 }}>
                         <IconPlus /> Ajouter
                     </button>
@@ -466,8 +480,8 @@ function MenuTab({ onShowConfirm }) {
                             {editItem ? 'Modifier l\'article' : 'Ajouter un article'}
                         </h3>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                            <input placeholder="Nom de l'article *" value={form.name}
-                                onChange={e => setForm({ ...form, name: e.target.value })}
+                            <input placeholder="Nom de l'article *" value={form.title}
+                                onChange={e => setForm({ ...form, title: e.target.value })}
                                 style={{ padding: 14, background: 'var(--bg)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 15 }} />
                             <input placeholder="Description" value={form.description}
                                 onChange={e => setForm({ ...form, description: e.target.value })}
@@ -519,7 +533,7 @@ function MenuTab({ onShowConfirm }) {
                             )}
                             <div style={{ padding: 16 }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
-                                    <h4 style={{ color: 'var(--text)', margin: 0, fontSize: 15 }}>{item.name}</h4>
+                                    <h4 style={{ color: 'var(--text)', margin: 0, fontSize: 15 }}>{item.title}</h4>
                                     <span style={{ color: 'var(--accent)', fontWeight: 700 }}>{item.price} DH</span>
                                 </div>
                                 {item.description && <p style={{ color: 'var(--muted)', fontSize: 13, margin: '0 0 12px' }}>{item.description}</p>}

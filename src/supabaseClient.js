@@ -448,7 +448,7 @@ export async function getMenuItems() {
             .from('menu_items')
             .select('*')
             .order('category')
-            .order('name');
+            .order('title');
 
         if (error) throw error;
         return { success: true, items: data || [] };
@@ -467,7 +467,7 @@ export async function createMenuItem(item) {
         const { data, error } = await supabase
             .from('menu_items')
             .insert([{
-                name: item.name,
+                title: item.title,
                 description: item.description || '',
                 price: item.price,
                 category: item.category,
