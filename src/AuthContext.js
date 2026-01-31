@@ -1,0 +1,503 @@
+/*
+  AuthContext - Supabase Authentication with Role-Based Access Control
+  
+  Provides:
+  - Login/Logout/SignUp functions
+  - User state management
+  - Role-based access checking
+  - Session persistence
+*/
+
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import { supabase, isSupabaseConfigured } from './supabaseClient';
+
+const AuthContext = createContext(null);
+
+// Role hierarchy for permission checking
+const ROLE_HIERARCHY = {
+    admin: 4,
+    manager: 3,
+    equipier: 2,
+    client: 1,
+    visitor: 0
+};
+
+const VALID_ROLES = ['admin', 'manager', 'equipier', 'client'];
+
+// Role can come from: 1) JWT app_metadata (after Supabase SQL sets raw_app_meta_data), 2) user_profiles table
+function getRoleFromUser(user) {
+    const fromJwt = user?.app_metadata?.user_role;
+    if (fromJwt && VALID_ROLES.includes(fromJwt)) return fromJwt;
+    return null;
+}
+
+export function AuthProvider({ children }) {
+    const [user, setUser] = useState(null);
+    const [profile, setProfile] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+
+    // Initialize auth state
+    useEffect(() => {
+        let isMounted = true;
+        console.log('AuthProvider: Initializing...');
+
+        // Failsafe: always set loading to false after 2 seconds max
+        const timeout = setTimeout(() => {
+            if (isMounted) {
+                console.warn('Auth init timeout (2s) - forcing loading to false');
+                setLoading(false);
+            }
+        }, 2000);
+
+        const initAuth = async () => {
+            try {
+                // ALWAYS check localStorage first for demo accounts
+                const savedAuth = localStorage.getItem('coq_auth');
+                if (savedAuth && isMounted) {
+                    try {
+                        const parsed = JSON.parse(savedAuth);
+                        // Check if this is a demo account (id starts with 'demo-')
+                        if (parsed.user?.id?.startsWith('demo-')) {
+                            console.log('Restoring demo session:', parsed.user.email);
+                            setUser(parsed.user);
+                            setProfile(parsed.profile);
+                            return; // Demo session restored, skip Supabase
+                        }
+                    } catch (e) {
+                        console.error('Failed to parse saved auth:', e);
+                        localStorage.removeItem('coq_auth');
+                    }
+                }
+
+                if (!isSupabaseConfigured()) {
+                    return; // No Supabase, no demo session, just return
+                }
+
+                // Get initial session
+                const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+
+                if (sessionError) {
+                    console.error('Session error:', sessionError);
+                    return; // finally will set loading to false
+                }
+
+                if (!isMounted) return;
+
+                if (session?.user) {
+                    setUser(session.user);
+                    // Fetch profile: try by id first (auth user id), then by email (Supabase may key by email)
+                    try {
+                        console.log('InitAuth: Fetching profile for:', session.user.email, session.user.id);
+
+                        let { data: profileData, error: profileError } = await supabase
+                            .from('user_profiles')
+                            .select('*')
+                            .eq('id', session.user.id)
+                            .maybeSingle();
+
+                        if (profileError) console.error('InitAuth: Profile fetch by ID error:', profileError);
+                        if (profileData) console.log('InitAuth: Profile found by ID:', profileData);
+
+                        if (profileError || !profileData) {
+                            console.log('InitAuth: Profile not found by ID, trying email...');
+                            const byEmail = await supabase
+                                .from('user_profiles')
+                                .select('*')
+                                .eq('email', session.user.email)
+                                .maybeSingle();
+
+                            if (byEmail.error) console.error('InitAuth: Profile fetch by Email error:', byEmail.error);
+                            if (byEmail.data) {
+                                console.log('InitAuth: Profile found by Email:', byEmail.data);
+                                profileData = byEmail.data;
+                            }
+                        }
+
+                        if (isMounted) {
+                            // Prefer role from JWT (app_metadata) so Supabase SQL that sets raw_app_meta_data works after re-login
+                            const roleFromJwt = getRoleFromUser(session.user);
+                            const effectiveRole = roleFromJwt || profileData?.role || 'client';
+                            const finalProfile = { ...profileData, role: effectiveRole, email: session.user.email };
+                            console.log('InitAuth: Setting final profile:', finalProfile);
+                            setProfile(finalProfile);
+                        }
+                    } catch (profileErr) {
+                        console.error('InitAuth: CRITICAL PROFILE ERROR:', profileErr);
+                        if (isMounted) {
+                            setProfile({ role: 'client', email: session.user.email });
+                        }
+                    }
+                }
+            } catch (err) {
+                console.error('Auth init error:', err);
+            } finally {
+                // ALWAYS set loading to false
+                if (isMounted) {
+                    setLoading(false);
+                }
+            }
+        };
+
+        initAuth();
+
+        // Listen for auth changes
+        let subscription = null;
+        if (isSupabaseConfigured()) {
+            const { data } = supabase.auth.onAuthStateChange(
+                async (event, session) => {
+                    if (!isMounted) return;
+
+                    if (session?.user) {
+                        setUser(session.user);
+                        try {
+                            console.log('Fetching profile for:', session.user.email, session.user.id);
+
+                            let { data: profileData, error: profileError } = await supabase
+                                .from('user_profiles')
+                                .select('*')
+                                .eq('id', session.user.id)
+                                .maybeSingle();
+
+                            if (profileError) console.error('Profile fetch by ID error:', profileError);
+                            if (profileData) console.log('Profile found by ID:', profileData);
+
+                            if (profileError || !profileData) {
+                                console.log('Profile not found by ID, trying email...');
+                                const byEmail = await supabase
+                                    .from('user_profiles')
+                                    .select('*')
+                                    .eq('email', session.user.email)
+                                    .maybeSingle();
+
+                                if (byEmail.error) console.error('Profile fetch by Email error:', byEmail.error);
+                                if (byEmail.data) {
+                                    console.log('Profile found by Email:', byEmail.data);
+                                    profileData = byEmail.data;
+                                }
+                            }
+
+                            if (isMounted) {
+                                const roleFromJwt = getRoleFromUser(session.user);
+                                const effectiveRole = roleFromJwt || profileData?.role || 'client';
+                                const finalProfile = { ...profileData, role: effectiveRole, email: session.user.email };
+                                console.log('Setting final profile:', finalProfile);
+                                setProfile(finalProfile);
+                            }
+                        } catch (err) {
+                            console.error('CRITICAL PROFILE FETCH ERROR:', err);
+                            if (isMounted) {
+                                setProfile({ role: 'client', email: session.user.email });
+                            }
+                        }
+                    } else {
+                        setUser(null);
+                        setProfile(null);
+                    }
+                    if (isMounted) setLoading(false);
+                }
+            );
+            subscription = data?.subscription;
+        }
+
+        return () => {
+            isMounted = false;
+            clearTimeout(timeout);
+            subscription?.unsubscribe();
+        };
+    }, []);
+
+
+    // Sign up new user
+    const signUp = async (email, password, fullName, phone = null) => {
+        setError(null);
+        try {
+            if (!isSupabaseConfigured()) {
+                // Demo mode signup
+                const demoUser = { id: `demo-${Date.now()}`, email };
+                const demoProfile = {
+                    id: demoUser.id,
+                    email,
+                    full_name: fullName,
+                    phone,
+                    role: 'client'
+                };
+                setUser(demoUser);
+                setProfile(demoProfile);
+                localStorage.setItem('coq_auth', JSON.stringify({ user: demoUser, profile: demoProfile }));
+                return { success: true };
+            }
+
+            const { data, error } = await supabase.auth.signUp({
+                email,
+                password,
+                options: {
+                    data: { full_name: fullName, phone }
+                }
+            });
+
+            if (error) throw error;
+
+            // Create user profile
+            if (data.user) {
+                // Check if profile exists first (race condition with trigger)
+                const { data: existing } = await supabase
+                    .from('user_profiles')
+                    .select('id')
+                    .eq('id', data.user.id)
+                    .single();
+
+                if (!existing) {
+                    await supabase.from('user_profiles').insert([{
+                        id: data.user.id,
+                        email,
+                        full_name: fullName,
+                        phone,
+                        role: 'client' // Default role for self-signup
+                    }]);
+                }
+            }
+
+            return { success: true, user: data.user };
+        } catch (err) {
+            setError(err.message);
+            return { success: false, error: err.message };
+        }
+    };
+
+    // Demo accounts for testing (works without Supabase)
+    const DEMO_ACCOUNTS = {
+        'admin@coqmagic.ma': { password: 'admin123', role: 'admin', name: 'Admin Test' },
+        'manager@coqmagic.ma': { password: 'manager123', role: 'manager', name: 'Manager Test' },
+        'equipier@coqmagic.ma': { password: 'equipier123', role: 'equipier', name: 'Équipier Test' },
+        'client@coqmagic.ma': { password: 'client123', role: 'client', name: 'Client Test' }
+    };
+
+    // Sign in with email/password
+    const signIn = async (email, password) => {
+        setError(null);
+
+        // Check for demo accounts first (works offline)
+        const demoAccount = DEMO_ACCOUNTS[email.toLowerCase()];
+        if (demoAccount && password === demoAccount.password) {
+            const demoUser = { id: `demo-${email}`, email };
+            const demoProfile = {
+                id: demoUser.id,
+                email,
+                role: demoAccount.role,
+                full_name: demoAccount.name
+            };
+            setUser(demoUser);
+            setProfile(demoProfile);
+            localStorage.setItem('coq_auth', JSON.stringify({ user: demoUser, profile: demoProfile }));
+            console.log(`Demo login: ${email} as ${demoAccount.role}`);
+            return { success: true, user: demoUser };
+        }
+
+        try {
+            // Add 10 second timeout to prevent hanging forever
+            const timeoutPromise = new Promise((_, reject) =>
+                setTimeout(() => reject(new Error('Connexion timeout - Supabase ne répond pas. Vérifiez votre connexion internet ou si le projet Supabase est actif.')), 10000)
+            );
+
+            const signInPromise = supabase.auth.signInWithPassword({
+                email,
+                password
+            });
+
+            const { data, error } = await Promise.race([signInPromise, timeoutPromise]);
+
+            if (error) throw error;
+            return { success: true, user: data.user };
+        } catch (err) {
+            setError(err.message);
+            return { success: false, error: err.message };
+        }
+    };
+
+    // Sign in with Google
+    const signInWithGoogle = async () => {
+        setError(null);
+        try {
+            const { error } = await supabase.auth.signInWithOAuth({
+                provider: 'google',
+                options: {
+                    redirectTo: window.location.origin
+                }
+            });
+
+            if (error) throw error;
+            return { success: true };
+        } catch (err) {
+            setError(err.message);
+            return { success: false, error: err.message };
+        }
+    };
+
+    // Clear error
+    const clearError = () => {
+        setError(null);
+    };
+
+    // Sign out
+    const signOut = async () => {
+        try {
+            setUser(null);
+            setProfile(null);
+            if (isSupabaseConfigured()) {
+                await supabase.auth.signOut();
+            } else {
+                localStorage.removeItem('coq_auth');
+            }
+            return { success: true };
+        } catch (err) {
+            console.error('Logout error:', err);
+            // Force local cleanup anyway
+            setUser(null);
+            setProfile(null);
+            return { success: true };
+        }
+    };
+
+    // Check if user has required role
+    const hasRole = (requiredRole) => {
+        if (!profile) return false;
+        const userLevel = ROLE_HIERARCHY[profile.role] || 0;
+        const requiredLevel = ROLE_HIERARCHY[requiredRole] || 0;
+        return userLevel >= requiredLevel;
+    };
+
+    // Check exact role match
+    const isRole = (role) => {
+        return profile?.role === role;
+    };
+
+    // Get role display name
+    const getRoleDisplayName = (role) => {
+        const names = {
+            admin: 'Administrateur',
+            manager: 'Gérant',
+            equipier: 'Équipier',
+            client: 'Client'
+        };
+        return names[role] || role;
+    };
+
+    // Create staff member (admin only)
+    const createStaffMember = async (email, password, fullName, role, branch = null) => {
+        if (!hasRole('admin')) {
+            return { success: false, error: 'Permission refusée' };
+        }
+
+        try {
+            if (!isSupabaseConfigured()) {
+                // Demo mode
+                const demoUsers = JSON.parse(localStorage.getItem('coq_demo_users') || '[]');
+                const newUser = { id: `staff-${Date.now()}`, email };
+                const newProfile = {
+                    id: newUser.id,
+                    email,
+                    full_name: fullName,
+                    role,
+                    branch,
+                    is_active: true
+                };
+                demoUsers.push({ email, password, user: newUser, profile: newProfile });
+                localStorage.setItem('coq_demo_users', JSON.stringify(demoUsers));
+                return { success: true, profile: newProfile };
+            }
+
+            // Create auth user
+            const { data: authData, error: authError } = await supabase.auth.admin.createUser({
+                email,
+                password,
+                email_confirm: true
+            });
+
+            if (authError) throw authError;
+
+            // Create profile with role
+            const { data: profileData, error: profileError } = await supabase
+                .from('user_profiles')
+                .insert([{
+                    id: authData.user.id,
+                    email,
+                    full_name: fullName,
+                    role,
+                    branch,
+                    is_active: true
+                }])
+                .select()
+                .single();
+
+            if (profileError) throw profileError;
+
+            return { success: true, profile: profileData };
+        } catch (err) {
+            return { success: false, error: err.message };
+        }
+    };
+
+    // Get all staff members (admin/manager only)
+    const getStaffMembers = async () => {
+        if (!hasRole('manager')) {
+            return { success: false, error: 'Permission refusée' };
+        }
+
+        try {
+            if (!isSupabaseConfigured()) {
+                const demoUsers = JSON.parse(localStorage.getItem('coq_demo_users') || '[]');
+                const staff = demoUsers
+                    .filter(u => ['admin', 'manager', 'equipier'].includes(u.profile?.role))
+                    .map(u => u.profile);
+                return { success: true, staff };
+            }
+
+            const { data, error } = await supabase
+                .from('user_profiles')
+                .select('*')
+                .in('role', ['admin', 'manager', 'equipier'])
+                .order('created_at', { ascending: false });
+
+            if (error) throw error;
+            return { success: true, staff: data };
+        } catch (err) {
+            return { success: false, error: err.message };
+        }
+    };
+
+    const value = {
+        user,
+        profile,
+        loading,
+        error,
+        isAuthenticated: !!user,
+        signUp,
+        signIn,
+        signInWithGoogle,
+        signOut,
+        hasRole,
+        isRole,
+        getRoleDisplayName,
+        createStaffMember,
+        getStaffMembers,
+        setError,
+        clearError
+    };
+
+    return (
+        <AuthContext.Provider value={value}>
+            {children}
+        </AuthContext.Provider>
+    );
+}
+
+export function useAuth() {
+    const context = useContext(AuthContext);
+    if (!context) {
+        throw new Error('useAuth must be used within an AuthProvider');
+    }
+    return context;
+}
+
+export default AuthContext;

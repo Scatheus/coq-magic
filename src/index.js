@@ -6,9 +6,9 @@ import reportWebVitals from './reportWebVitals';
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
+  // Note: StrictMode disabled due to causing AbortError with Supabase async calls
+  // See: https://github.com/supabase/supabase-js/issues/612
+  <App />
 );
 
 // If you want to start measuring performance in your app, pass a function

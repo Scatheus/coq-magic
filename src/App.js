@@ -1,4 +1,4 @@
-﻿/*
+/*
 Coq Magic — Full React Frontend (single-file app)
 
 How to use:
@@ -29,6 +29,15 @@ Design notes: CSS is injected from JS so no extra files are needed. Replace asse
 
 import React, { useEffect, useState, useMemo } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, useNavigate, useParams } from 'react-router-dom';
+import { OrderProvider, useOrder } from './OrderContext';
+import { AuthProvider, useAuth } from './AuthContext';
+import CheckoutPage from './CheckoutPage';
+import AdminDashboard from './AdminDashboard';
+import LoginPage from './LoginPage';
+import SignUpPage from './SignUpPage';
+import ProtectedRoute from './ProtectedRoute';
+import AccountPage from './AccountPage';
+import PasswordGate from './PasswordGate';
 
 // ---------- Styling injection (keeps file portable) ----------
 const INJECT_CSS = `
@@ -201,7 +210,12 @@ section{scroll-margin-top:100px}
 .mobile-menu-links a{color:var(--text);text-decoration:none;font-size:18px;font-weight:600;padding:16px 20px;border-radius:12px;transition:all 0.3s;border:2px solid transparent;text-transform:uppercase;letter-spacing:1px}
 .mobile-menu-links a:hover{background:rgba(220,20,20,0.1);border-color:rgba(220,20,20,0.3);color:var(--accent);transform:translateX(8px)}
 
+/* Utility Classes */
+.desktop-only{display:flex}
+
 @media (max-width:768px){
+  /* Hide desktop-only elements on mobile */
+  .desktop-only{display:none!important}
   /* Navigation - Mobile */
   .nav{padding:12px 20px;gap:16px;background:rgba(10,10,10,0.95);backdrop-filter:blur(20px);border-bottom:1px solid rgba(220,20,20,0.15)}
   .brand{font-size:16px;gap:8px}
@@ -422,23 +436,14 @@ const SAMPLE_MENU = [
 // ---------- Utilities ----------
 const uid = (prefix = 'ID') => prefix + '-' + Math.random().toString(36).slice(2, 9);
 
-// Custom event dispatcher for cart updates
-const cartEventEmitter = new EventTarget();
-const dispatchCartUpdate = (cart) => cartEventEmitter.dispatchEvent(new CustomEvent('cartUpdate', { detail: cart }));
-
 function useLocalState(key, initial) {
   const [s, setS] = useState(() => { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : initial } catch (e) { return initial } });
   useEffect(() => {
     try { localStorage.setItem(key, JSON.stringify(s)) } catch (e) { }
-    if (key === 'coq_cart') dispatchCartUpdate(s);
   }, [key, s]);
-  useEffect(() => {
-    const handleCartUpdate = (e) => { if (key === 'coq_cart') setS(e.detail); };
-    cartEventEmitter.addEventListener('cartUpdate', handleCartUpdate);
-    return () => cartEventEmitter.removeEventListener('cartUpdate', handleCartUpdate);
-  }, [key]);
   return [s, setS];
 }
+
 
 // ---------- Logo (SVG) - Unused but kept for reference ----------
 // Logo component removed - using text-based branding instead
@@ -481,9 +486,6 @@ function IconFire() {
   return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-2.335-3-3-3a5.5 5.5 0 0 1 5.5-5.5C17.765 0.5 22 4.735 22 9.965 22 17.707 15.965 24 8.5 24 8 24 4 21 4 15.5c0-4.5 3-7 3-7 0 1.5.5 3.5 1.5 6z"></path></svg>
 }
 
-function IconUserLarge() {
-  return <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
-}
 
 function IconCartLarge() {
   return <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
@@ -607,8 +609,10 @@ function Footer() {
 }
 
 // ---------- App components ----------
-function Header({ cartCount }) {
+function Header({ cartCount, user, profile, onLogout }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const navigate = useNavigate();
 
   const closeMobileMenu = () => {
     setMobileMenuOpen(false);
@@ -625,67 +629,197 @@ function Header({ cartCount }) {
     window.scrollTo(0, 0);
   };
 
+  const handleLogoutClick = () => {
+    closeMobileMenu();
+    setShowLogoutModal(true);
+  };
+
+  const confirmLogout = async () => {
+    setShowLogoutModal(false);
+    if (onLogout) {
+      await onLogout();
+    }
+    navigate('/');
+  };
+
+  const cancelLogout = () => {
+    setShowLogoutModal(false);
+  };
+
   return (
-    <header className="header">
-      <div className="nav">
-        <Link to="/" className="brand" onClick={handleLinkClick}>
-          {/* <Logo /> removed for cleaner look */}
-          <div style={{ textDecoration: 'none', display: 'flex', gap: '6px', alignItems: 'center' }}>
-            <span style={{ color: 'var(--text)', fontWeight: 900, letterSpacing: '-0.3px' }}>Coq</span>
-            <span style={{ color: 'var(--accent)', fontWeight: 900, letterSpacing: '-0.3px' }}>Magic</span>
-          </div>
-        </Link>
-        <nav className="nav-links">
-          <Link to="/" onClick={handleLinkClick}>Accueil</Link>
-          <Link to="/menu" onClick={handleLinkClick}>Menu</Link>
-          <Link to="/reserve" onClick={handleLinkClick}>Réserver</Link>
-          <Link to="/contact" onClick={handleLinkClick}>Contact</Link>
-          <Link to="/account" onClick={handleLinkClick}>Mon Compte</Link>
-        </nav>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <Link to="/cart" className="cart-nav-btn" style={{ position: 'relative' }} onClick={handleLinkClick}>
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ display: 'block' }}>
-              <circle cx="9" cy="21" r="1"></circle>
-              <circle cx="20" cy="21" r="1"></circle>
-              <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
-            </svg>
-            {cartCount > 0 && (
-              <span style={{ position: 'absolute', top: '-10px', right: '-8px', background: 'var(--accent)', color: '#ffffff', borderRadius: '50%', width: '24px', height: '24px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '900', fontSize: '11px', boxShadow: '0 3px 10px rgba(220,20,20,0.4)', border: '2px solid var(--bg)', animation: 'pulse 2s infinite' }}>
-                {cartCount}
-              </span>
-            )}
+    <>
+      <header className="header">
+        <div className="nav">
+          <Link to="/" className="brand" onClick={handleLinkClick}>
+            {/* <Logo /> removed for cleaner look */}
+            <div style={{ textDecoration: 'none', display: 'flex', gap: '6px', alignItems: 'center' }}>
+              <span style={{ color: 'var(--text)', fontWeight: 900, letterSpacing: '-0.3px' }}>Coq</span>
+              <span style={{ color: 'var(--accent)', fontWeight: 900, letterSpacing: '-0.3px' }}>Magic</span>
+            </div>
           </Link>
-          <button className="mobile-menu-toggle" onClick={openMobileMenu} aria-label="Open menu">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <line x1="3" y1="6" x2="21" y2="6"></line>
-              <line x1="3" y1="12" x2="21" y2="12"></line>
-              <line x1="3" y1="18" x2="21" y2="18"></line>
+          <nav className="nav-links">
+            <Link to="/" onClick={handleLinkClick}>Accueil</Link>
+            <Link to="/menu" onClick={handleLinkClick}>Menu</Link>
+            <Link to="/reserve" onClick={handleLinkClick}>Réserver</Link>
+            <Link to="/contact" onClick={handleLinkClick}>Contact</Link>
+            {user ? (
+              <Link to="/account" onClick={handleLinkClick}>Mon Compte</Link>
+            ) : (
+              <Link to="/login" onClick={handleLinkClick}>Connexion</Link>
+            )}
+          </nav>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            {/* User auth button for desktop */}
+            {user ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }} className="desktop-only">
+                {profile?.role && ['admin', 'manager', 'equipier'].includes(profile.role) && (
+                  <Link to="/admin" className="btn" style={{ padding: '8px 12px', fontSize: 12 }} onClick={handleLinkClick}>
+                    Dashboard
+                  </Link>
+                )}
+                <button
+                  onClick={handleLogoutClick}
+                  className="btn"
+                  style={{ padding: '8px 12px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                    <polyline points="16 17 21 12 16 7"></polyline>
+                    <line x1="21" y1="12" x2="9" y2="12"></line>
+                  </svg>
+                  Déconnexion
+                </button>
+              </div>
+            ) : (
+              <Link to="/login" className="btn primary desktop-only" style={{ padding: '10px 16px', fontSize: 13, textDecoration: 'none' }} onClick={handleLinkClick}>
+                Connexion
+              </Link>
+            )}
+            <Link to="/cart" className="cart-nav-btn" style={{ position: 'relative' }} onClick={handleLinkClick}>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ display: 'block' }}>
+                <circle cx="9" cy="21" r="1"></circle>
+                <circle cx="20" cy="21" r="1"></circle>
+                <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+              </svg>
+              {cartCount > 0 && (
+                <span style={{ position: 'absolute', top: '-10px', right: '-8px', background: 'var(--accent)', color: '#ffffff', borderRadius: '50%', width: '24px', height: '24px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '900', fontSize: '11px', boxShadow: '0 3px 10px rgba(220,20,20,0.4)', border: '2px solid var(--bg)', animation: 'pulse 2s infinite' }}>
+                  {cartCount}
+                </span>
+              )}
+            </Link>
+            <button className="mobile-menu-toggle" onClick={openMobileMenu} aria-label="Open menu">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <line x1="3" y1="6" x2="21" y2="6"></line>
+                <line x1="3" y1="12" x2="21" y2="12"></line>
+                <line x1="3" y1="18" x2="21" y2="18"></line>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile Menu */}
+        <div className={`mobile-menu ${mobileMenuOpen ? 'active' : ''}`} onClick={(e) => {
+          if (e.target === e.currentTarget) {
+            closeMobileMenu();
+          }
+        }}>
+          <button className="mobile-menu-close" onClick={closeMobileMenu} aria-label="Close menu">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
             </svg>
           </button>
+          <div className="mobile-menu-links" onClick={(e) => e.stopPropagation()}>
+            <Link to="/" onClick={handleLinkClick}>Accueil</Link>
+            <Link to="/menu" onClick={handleLinkClick}>Menu</Link>
+            <Link to="/reserve" onClick={handleLinkClick}>Réserver</Link>
+            <Link to="/contact" onClick={handleLinkClick}>Contact</Link>
+            {user ? (
+              <>
+                <Link to="/account" onClick={handleLinkClick}>Mon Compte</Link>
+                {profile?.role && ['admin', 'manager', 'equipier'].includes(profile.role) && (
+                  <Link to="/admin" onClick={handleLinkClick}>Dashboard</Link>
+                )}
+                <button onClick={handleLogoutClick} style={{ background: 'none', border: 'none', color: 'var(--accent)', fontSize: 18, fontWeight: 600, cursor: 'pointer', padding: '12px 0', textAlign: 'left' }}>
+                  Déconnexion
+                </button>
+              </>
+            ) : (
+              <Link to="/login" onClick={handleLinkClick}>Connexion</Link>
+            )}
+          </div>
         </div>
-      </div>
+      </header>
 
-      {/* Mobile Menu */}
-      <div className={`mobile-menu ${mobileMenuOpen ? 'active' : ''}`} onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          closeMobileMenu();
-        }
-      }}>
-        <button className="mobile-menu-close" onClick={closeMobileMenu} aria-label="Close menu">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
-        </button>
-        <div className="mobile-menu-links" onClick={(e) => e.stopPropagation()}>
-          <Link to="/" onClick={handleLinkClick}>Accueil</Link>
-          <Link to="/menu" onClick={handleLinkClick}>Menu</Link>
-          <Link to="/reserve" onClick={handleLinkClick}>Réserver</Link>
-          <Link to="/contact" onClick={handleLinkClick}>Contact</Link>
-          <Link to="/account" onClick={handleLinkClick}>Mon Compte</Link>
+      {/* Logout Confirmation Modal */}
+      {showLogoutModal && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          background: 'rgba(0,0,0,0.7)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 10000,
+          padding: 20,
+          backdropFilter: 'blur(4px)'
+        }} onClick={cancelLogout}>
+          <div style={{
+            background: 'var(--card)',
+            borderRadius: 16,
+            padding: '32px 28px',
+            maxWidth: 360,
+            width: '100%',
+            textAlign: 'center',
+            border: '1px solid var(--border)',
+            boxShadow: '0 20px 60px rgba(0,0,0,0.3)'
+          }} onClick={(e) => e.stopPropagation()}>
+            <div style={{
+              width: 56,
+              height: 56,
+              background: 'rgba(239,68,68,0.1)',
+              borderRadius: '50%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              margin: '0 auto 20px',
+              border: '2px solid rgba(239,68,68,0.2)'
+            }}>
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth="2">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                <polyline points="16 17 21 12 16 7"></polyline>
+                <line x1="21" y1="12" x2="9" y2="12"></line>
+              </svg>
+            </div>
+            <h3 style={{ color: 'var(--text)', margin: '0 0 12px', fontSize: 20, fontWeight: 700 }}>
+              Se déconnecter?
+            </h3>
+            <p style={{ color: 'var(--muted)', margin: '0 0 24px', fontSize: 14, lineHeight: 1.5 }}>
+              Vous allez être déconnecté de votre compte Coq Magic.
+            </p>
+            <div style={{ display: 'flex', gap: 12 }}>
+              <button
+                onClick={cancelLogout}
+                className="btn"
+                style={{ flex: 1, padding: '12px 16px', fontSize: 14 }}
+              >
+                Annuler
+              </button>
+              <button
+                onClick={confirmLogout}
+                className="btn primary"
+                style={{ flex: 1, padding: '12px 16px', fontSize: 14 }}
+              >
+                Déconnexion
+              </button>
+            </div>
+          </div>
         </div>
-      </div>
-    </header>
+      )}
+    </>
   )
 }
 
@@ -916,16 +1050,17 @@ function ProductCard({ item }) {
 }
 
 function AddToCartButton({ item, small }) {
-  const [cart, setCart] = useLocalCart();
+  const { addToCart } = useOrder();
   const [isAdding, setIsAdding] = useState(false);
-  const add = () => {
+
+  const add = (e) => {
+    if (e) e.stopPropagation();
     if (isAdding) return;
     setIsAdding(true);
-    const exists = cart.find(i => i.id === item.id);
-    const next = exists ? cart.map(i => i.id === item.id ? { ...i, qty: i.qty + 1 } : i) : [...cart, { id: item.id, title: item.title, price: item.price, qty: 1 }];
-    setCart(next);
+    addToCart({ ...item, qty: 1 });
     setTimeout(() => setIsAdding(false), 1500);
   }
+
   return (
     <button className={small ? 'btn' : 'btn primary'} onClick={add} disabled={isAdding} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: isAdding ? 0.6 : 1 }}>
       <IconCart />
@@ -933,8 +1068,6 @@ function AddToCartButton({ item, small }) {
     </button>
   )
 }
-
-function useLocalCart() { return useLocalState('coq_cart', []); }
 
 function MenuPage() {
   const [query, setQuery] = useState('');
@@ -1055,16 +1188,17 @@ function ProductPage() {
   const { id } = useParams();
   useEffect(() => { window.scrollTo(0, 0); }, [id]);
   const item = SAMPLE_MENU.find(x => String(x.id) === id) || { title: 'Non trouvé', desc: '', price: 0, img: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?q=80&w=900&auto=format&fit=crop' };
-  const [cart, setCart] = useLocalCart();
+
+  const { addToCart } = useOrder();
   const [qty, setQty] = useState(1);
   const [showModal, setShowModal] = useState(false);
+
   const add = () => {
-    const exists = cart.find(i => i.id === item.id);
-    const next = exists ? cart.map(i => i.id === item.id ? { ...i, qty: i.qty + qty } : i) : [...cart, { id: item.id, title: item.title, price: item.price, qty }];
-    setCart(next);
+    addToCart({ ...item, qty });
     setShowModal(true);
     setTimeout(() => setShowModal(false), 2500);
   }
+
   return (
     <div className="container" style={{ paddingTop: 40 }}>
       <Link to="/menu" style={{ color: 'var(--accent)', textDecoration: 'none', marginBottom: '24px', display: 'inline-flex', alignItems: 'center', gap: 8, transition: 'all 0.3s', padding: '8px 12px', borderRadius: '8px' }} onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(220,20,20,0.1)'; e.currentTarget.style.transform = 'translateX(-4px)' }} onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.transform = 'translateX(0)' }}>
@@ -1112,53 +1246,52 @@ function ProductPage() {
   )
 }
 
+// ---------- Cart Page (Refactored to use OrderContext) ----------
 function CartPage() {
-  const [cart, setCart] = useLocalCart();
-  const navigate = useNavigate();
-  const [showModal, setShowModal] = useState(false);
-  const [orderID, setOrderID] = useState('');
+  const { cart, updateQuantity, removeFromCart } = useOrder();
+
+  // Calculate totals
   const total = cart.reduce((s, i) => s + i.price * i.qty, 0);
-  const inc = id => setCart(cart.map(i => i.id === id ? { ...i, qty: i.qty + 1 } : i));
-  const dec = id => setCart(cart.flatMap(i => i.id === id ? (i.qty - 1 > 0 ? [{ ...i, qty: i.qty - 1 }] : []) : [i]));
-  const remove = id => setCart(cart.filter(i => i.id !== id));
-  const checkout = () => {
-    if (cart.length === 0) { alert('Cart empty'); return }
-    const name = prompt('Name for order'); if (!name) return; const phone = prompt('Contact phone'); if (!phone) return;
-    const orders = JSON.parse(localStorage.getItem('coq_orders') || '[]');
-    const order = { id: uid('ORD'), name, phone, items: cart, total, created: new Date().toISOString() };
-    orders.push(order); localStorage.setItem('coq_orders', JSON.stringify(orders));
-    setOrderID(order.id);
-    setCart([]);
-    setShowModal(true);
-    setTimeout(() => {
-      setShowModal(false);
-      navigate('/');
-    }, 3500);
-  }
+
+  const inc = (id) => {
+    const item = cart.find(i => i.id === id);
+    if (item) updateQuantity(id, item.qty + 1);
+  };
+
+  const dec = (id) => {
+    const item = cart.find(i => i.id === id);
+    if (item) updateQuantity(id, item.qty - 1);
+  };
+
   return (
-    <div className="container" style={{ paddingTop: 40 }}>
-      <h2 style={{ marginBottom: 32, color: 'var(--text)' }}><span>Votre</span> <span style={{ color: 'var(--accent)' }}>Panier</span></h2>
-      <div className="cart-page-grid">
+    <div className="container" style={{ paddingTop: 40, minHeight: '60vh' }}>
+      <div className="section-title">
         <div>
+          <h2><span>Votre</span> <span style={{ color: 'var(--accent)' }}>Panier</span></h2>
+          <div style={{ color: 'var(--muted)' }}>Vérifiez vos articles avant de commander</div>
+        </div>
+      </div>
+
+      <div className="cart-grid">
+        <div className="cart-items">
           {cart.length === 0 ? (
-            <div className="cart-empty-mobile" style={{ textAlign: 'center', padding: '60px 20px', background: 'var(--card)', borderRadius: '16px', border: '1px solid var(--border)' }}>
-              <div style={{ marginBottom: '16px', color: 'var(--muted)' }}><IconCartLarge /></div>
-              <h3 style={{ color: 'var(--text)', marginBottom: '8px', fontSize: '24px' }}>Votre panier est vide</h3>
-              <p style={{ color: 'var(--muted)', marginBottom: '24px', fontSize: '16px' }}>Explorez notre menu et ajoutez vos plats préférés</p>
-              <Link to="/menu" className="btn primary" style={{ display: 'inline-flex' }}>Voir le Menu</Link>
+            <div style={{ textAlign: 'center', padding: '40px', color: 'var(--muted)', background: 'var(--card)', borderRadius: '16px', border: '1px solid var(--border)' }}>
+              <div style={{ marginBottom: 16, opacity: 0.5 }}><IconCartLarge /></div>
+              <p>Votre panier est vide</p>
+              <Link to="/menu" className="btn primary" style={{ marginTop: 16, display: 'inline-block', textDecoration: 'none' }}>Découvrir le Menu</Link>
             </div>
           ) : (
-            <div style={{ display: 'grid', gap: 14 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               {cart.map(ci => (
-                <div key={ci.id} className="cart-item-mobile" style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: '14px', padding: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', transition: 'all 0.3s' }}>
-                  <div style={{ flex: 1 }}>
+                <div key={ci.id} className="card-item-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px', background: 'var(--card)', borderRadius: '12px', border: '1px solid var(--border)' }}>
+                  <div>
                     <strong style={{ color: 'var(--text)', fontSize: '16px', display: 'block', marginBottom: '6px' }}>{ci.title}</strong>
                     <div style={{ color: 'var(--muted)', fontSize: '14px' }}>{ci.price} DH × <strong>{ci.qty}</strong> = <strong style={{ color: 'var(--accent)' }}>{(ci.price * ci.qty).toLocaleString()}</strong> DH</div>
                   </div>
                   <div style={{ display: 'flex', gap: 8 }}>
                     <button className="btn" onClick={() => dec(ci.id)} style={{ width: '40px', height: '40px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px', fontWeight: 900 }}>−</button>
                     <button className="btn" onClick={() => inc(ci.id)} style={{ width: '40px', height: '40px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px', fontWeight: 900 }}>+</button>
-                    <button className="btn" onClick={() => remove(ci.id)} style={{ width: '40px', height: '40px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(220,100,100,0.1)', color: '#d64545', borderColor: 'rgba(220,100,100,0.2)', fontSize: '18px' }}><IconClose /></button>
+                    <button className="btn" onClick={() => removeFromCart(ci.id)} style={{ width: '40px', height: '40px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(220,100,100,0.1)', color: '#d64545', borderColor: 'rgba(220,100,100,0.2)', fontSize: '18px' }}><IconClose /></button>
                   </div>
                 </div>
               ))}
@@ -1166,7 +1299,7 @@ function CartPage() {
           )}
         </div>
 
-        <div className="cart-summary-mobile" style={{ height: 'fit-content' }}>
+        <div className="cart-summary">
           <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: '14px', padding: '24px' }}>
             <h3 style={{ margin: '0 0 24px', color: 'var(--text)' }}>Résumé de la Commande</h3>
 
@@ -1185,21 +1318,20 @@ function CartPage() {
                   <span style={{ color: 'var(--accent)', fontWeight: 900 }}>{Math.round(total * 1.1).toLocaleString()} DH</span>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <button className="btn primary" onClick={checkout} style={{ width: '100%', padding: '14px' }}>Procéder au Paiement</button>
+                  <Link to="/checkout" className="btn primary" style={{ width: '100%', padding: '14px', textAlign: 'center', textDecoration: 'none' }}>Procéder au Paiement</Link>
                   <Link to="/menu" className="btn" style={{ width: '100%', padding: '14px', textAlign: 'center', textDecoration: 'none' }}>Continuer les Achats</Link>
                 </div>
               </>
             )}
+
+            {cart.length === 0 && (
+              <div style={{ textAlign: 'center', color: 'var(--muted)', fontSize: '14px' }}>
+                Ajoutez des articles pour voir le résumé
+              </div>
+            )}
           </div>
         </div>
       </div>
-
-      <Modal
-        isOpen={showModal}
-        title={<span style={{ display: 'flex', alignItems: 'center', gap: 10 }}><IconCheck /> Commande Confirmée</span>}
-        message={`Votre commande a été confirmée! ID Commande: ${orderID}. Nous préparons votre repas. Redirection...`}
-        onClose={() => setShowModal(false)}
-      />
     </div>
   )
 }
@@ -1274,7 +1406,7 @@ function ContactPage() {
   return (
     <div className="container">
       <div className="section-title"><div><h2><span>Nous</span> <span style={{ color: 'var(--accent)' }}>Contacter</span></h2><div style={{ color: 'var(--muted)' }}>Nous aimerions entendre parler de vous</div></div></div>
-      <form onSubmit={submit} className="form contact-form-container" style={{ maxWidth: 640 }}>
+      <form onSubmit={submit} className="form contact-form-container" style={{ maxWidth: 640, margin: '0 auto' }}>
         <input placeholder="Nom complet" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
         <input placeholder="Email ou Téléphone" value={form.contact} onChange={e => setForm({ ...form, contact: e.target.value })} required />
         <textarea placeholder="Votre message" value={form.msg} onChange={e => setForm({ ...form, msg: e.target.value })} rows={5} required></textarea>
@@ -1298,221 +1430,69 @@ function ContactPage() {
   )
 }
 
-function AccountPage() {
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [pw, setPw] = useState('');
-  const [showLoginForm, setShowLoginForm] = useState(false);
-  const [showModal, setShowModal] = useState(false);
-  const orders = JSON.parse(localStorage.getItem('coq_orders') || '[]');
-  const reservations = JSON.parse(localStorage.getItem('coq_reservations') || '[]');
-  const messages = JSON.parse(localStorage.getItem('coq_messages') || '[]');
-
-  const tryAuth = () => {
-    if (pw === 'adminpass') {
-      setIsAdmin(true);
-      setShowLoginForm(false);
-      setPw('');
-      setShowModal(true);
-      setTimeout(() => setShowModal(false), 2000);
-    } else {
-      alert('Mot de passe incorrect. Essayez: adminpass');
-      setPw('');
-    }
-  }
-
-  const logout = () => {
-    setIsAdmin(false);
-    setShowLoginForm(false);
-    setPw('');
-  }
-
-  if (!isAdmin) {
-    return (
-      <div className="container" style={{ paddingTop: 40 }}>
-        <div className="section-title">
-          <div>
-            <h2><span>Mon</span> <span style={{ color: 'var(--accent)' }}>Compte</span></h2>
-            <div style={{ color: 'var(--muted)' }}>Connectez-vous pour accéder à votre compte et vos fonctionnalités</div>
-          </div>
-        </div>
-
-        <div className="account-grid">
-          {/* User Account Section */}
-          <div>
-            <h3 style={{ color: 'var(--text)', marginBottom: 20 }}>Mon Compte</h3>
-            <div className="form">
-              <p style={{ color: 'var(--muted)', marginBottom: 24 }}>Connectez-vous pour voir vos commandes, réservations et paramètres personnalisés.</p>
-              <div style={{ padding: '24px', background: 'var(--luxury-dark)', borderRadius: '12px', border: '1px solid var(--border)', marginBottom: 24 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
-                  <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: 'linear-gradient(135deg,var(--accent),var(--gold))', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', fontSize: '20px' }}>
-                    <IconUserLarge />
-                  </div>
-                  <div>
-                    <p style={{ margin: 0, fontWeight: 700, color: 'var(--text)' }}>Guest User</p>
-                    <p style={{ margin: 0, fontSize: '13px', color: 'var(--muted)' }}>Not signed in</p>
-                  </div>
-                </div>
-              </div>
-              <button className="btn primary" style={{ width: '100%', padding: '14px', opacity: 0.6, cursor: 'not-allowed' }} disabled>
-                Sign In
-              </button>
-            </div>
-          </div>
-
-          {/* Admin Section */}
-          <div>
-            <h3 style={{ color: 'var(--text)', marginBottom: 20 }}>Portail Admin</h3>
-            <div className="form">
-              <p style={{ color: 'var(--muted)', marginBottom: 24 }}>Entrez vos identifiants d'administrateur pour accéder au tableau de bord.</p>
-              {!showLoginForm ? (
-                <button
-                  className="btn primary"
-                  style={{ width: '100%', padding: '14px' }}
-                  onClick={() => setShowLoginForm(true)}
-                >
-                  Connexion Admin
-                </button>
-              ) : (
-                <>
-                  <div style={{ marginBottom: 16 }}>
-                    <label style={{ display: 'block', color: 'var(--text)', fontWeight: 700, marginBottom: '8px' }}>Mot de passe Admin</label>
-                    <input
-                      type="password"
-                      placeholder="Entrez le mot de passe admin"
-                      value={pw}
-                      onChange={e => setPw(e.target.value)}
-                      onKeyPress={e => e.key === 'Enter' && tryAuth()}
-                    />
-                  </div>
-                  <div style={{ display: 'flex', gap: 10 }}>
-                    <button className="btn primary" style={{ flex: 1, padding: '12px' }} onClick={tryAuth}>
-                      Connexion
-                    </button>
-                    <button className="btn" style={{ flex: 1, padding: '12px' }} onClick={() => { setShowLoginForm(false); setPw('') }}>
-                      Annuler
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <Modal
-          isOpen={showModal}
-          title={<span style={{ display: 'flex', alignItems: 'center', gap: 10 }}><IconCheck /> Accès Admin Accordé</span>}
-          message="Bienvenue sur le tableau de bord admin. Vous avez accès à toutes les fonctionnalités de gestion."
-          onClose={() => setShowModal(false)}
-        />
-      </div>
-    )
-  }
-
-  // Admin Dashboard
+// ---------- Unauthorized Page ----------
+function UnauthorizedPage() {
   return (
-    <div className="container" style={{ paddingTop: 40 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 40 }}>
-        <div>
-          <h2 style={{ margin: 0, color: 'var(--text)' }}><span>Tableau de Bord</span> <span style={{ color: 'var(--accent)' }}>Admin</span></h2>
-          <p style={{ color: 'var(--muted)', marginTop: 8 }}>Gérez les commandes, réservations et messages des clients</p>
+    <div className="container" style={{ paddingTop: 80, textAlign: 'center', minHeight: '60vh' }}>
+      <div style={{ maxWidth: 500, margin: '0 auto' }}>
+        <div style={{
+          width: 80, height: 80, borderRadius: '50%', background: 'rgba(239,68,68,0.1)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 24px',
+          border: '2px solid rgba(239,68,68,0.2)'
+        }}>
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth="2">
+            <circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line>
+          </svg>
         </div>
-        <button className="btn" onClick={logout} style={{ padding: '12px 24px' }}>
-          Déconnexion
-        </button>
-      </div>
-
-      <div className="admin-stats-mobile" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 24, marginBottom: 40 }}>
-        <div style={{ background: 'linear-gradient(135deg,rgba(220,20,20,0.1),rgba(220,20,20,0.05))', border: '2px solid rgba(220,20,20,0.2)', borderRadius: '16px', padding: '24px' }}>
-          <p style={{ color: 'var(--muted)', fontSize: '13px', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '8px' }}>Commandes Totales</p>
-          <p style={{ fontSize: '36px', fontWeight: 900, color: 'var(--accent)', margin: 0 }}>{orders.length}</p>
-        </div>
-        <div style={{ background: 'linear-gradient(135deg,rgba(220,20,20,0.1),rgba(220,20,20,0.05))', border: '2px solid rgba(220,20,20,0.2)', borderRadius: '16px', padding: '24px' }}>
-          <p style={{ color: 'var(--muted)', fontSize: '13px', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '8px' }}>Réservations</p>
-          <p style={{ fontSize: '36px', fontWeight: 900, color: 'var(--accent)', margin: 0 }}>{reservations.length}</p>
-        </div>
-        <div style={{ background: 'linear-gradient(135deg,rgba(220,20,20,0.1),rgba(220,20,20,0.05))', border: '2px solid rgba(220,20,20,0.2)', borderRadius: '16px', padding: '24px' }}>
-          <p style={{ color: 'var(--muted)', fontSize: '13px', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '8px' }}>Messages</p>
-          <p style={{ fontSize: '36px', fontWeight: 900, color: 'var(--accent)', margin: 0 }}>{messages.length}</p>
-        </div>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 40 }}>
-        <div>
-          <h3 style={{ color: 'var(--text)', marginBottom: 20 }}>Commandes Récentes</h3>
-          {orders.length === 0 ? (
-            <div style={{ color: 'var(--muted)', padding: '20px', background: 'var(--card)', borderRadius: '12px', textAlign: 'center' }}>
-              Aucune commande pour le moment
-            </div>
-          ) : (
-            orders.slice(-5).reverse().map(o => (
-              <div key={o.id} className="card" style={{ marginBottom: 12 }}>
-                <strong style={{ color: 'var(--accent)', display: 'block', marginBottom: 6 }}>{o.id}</strong>
-                <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text)', marginBottom: 6 }}>{o.name}</div>
-                <div style={{ fontSize: '13px', color: 'var(--muted)', marginBottom: 6 }}>{o.phone}</div>
-                <div style={{ fontSize: '13px', color: 'var(--accent)', fontWeight: 700 }}>{o.total} DH</div>
-                <div style={{ fontSize: '12px', color: 'var(--muted)', marginTop: 8 }}>{new Date(o.created).toLocaleString()}</div>
-              </div>
-            ))
-          )}
-        </div>
-
-        <div>
-          <h3 style={{ color: 'var(--text)', marginBottom: 20 }}>Réservations Récentes</h3>
-          {reservations.length === 0 ? (
-            <div style={{ color: 'var(--muted)', padding: '20px', background: 'var(--card)', borderRadius: '12px', textAlign: 'center' }}>
-              Aucune réservation pour le moment
-            </div>
-          ) : (
-            reservations.slice(-5).reverse().map(r => (
-              <div key={r.id} className="card" style={{ marginBottom: 12 }}>
-                <strong style={{ color: 'var(--text)' }}>{r.name}</strong>
-                <div style={{ fontSize: '13px', color: 'var(--muted)', marginTop: 6 }}>{r.date} à {r.time}</div>
-                <div style={{ fontSize: '13px', color: 'var(--accent)', fontWeight: 700, marginTop: 6 }}>{r.guests} {r.guests === '1' ? 'Personne' : 'Personnes'}</div>
-                <div style={{ fontSize: '13px', color: 'var(--muted)', marginTop: 4 }}>{r.phone}</div>
-              </div>
-            ))
-          )}
-        </div>
-      </div>
-
-      <div style={{ marginTop: 40 }}>
-        <h3 style={{ color: 'var(--text)', marginBottom: 20 }}>Messages des Clients</h3>
-        {messages.length === 0 ? (
-          <div style={{ color: 'var(--muted)', padding: '20px', background: 'var(--card)', borderRadius: '12px', textAlign: 'center' }}>
-            Aucun message pour le moment
-          </div>
-        ) : (
-          messages.slice().reverse().map(m => (
-            <div key={m.id} className="card" style={{ marginBottom: 12 }}>
-              <strong style={{ color: 'var(--text)' }}>{m.name}</strong>
-              <div style={{ fontSize: '13px', color: 'var(--muted)', marginTop: 4 }}>{m.contact}</div>
-              <div style={{ fontSize: '14px', color: 'var(--text)', marginTop: 8, fontWeight: 500 }}>{m.msg}</div>
-            </div>
-          ))
-        )}
+        <h1 style={{ color: 'var(--text)', fontSize: 32, marginBottom: 16 }}>Accès Refusé</h1>
+        <p style={{ color: 'var(--muted)', marginBottom: 32, lineHeight: 1.6 }}>
+          Vous n'avez pas les permissions nécessaires pour accéder à cette page.
+        </p>
+        <Link to="/" className="btn primary" style={{ textDecoration: 'none' }}>
+          Retour à l'accueil
+        </Link>
       </div>
     </div>
-  )
+  );
 }
 
 // ---------- Main App ----------
 export default function App() {
   return (
-    <Router>
-      <div className="app">
-        <Routes>
-          <Route path="/" element={<><HeaderWrapper /><Home /><Footer /></>} />
-          <Route path="/menu" element={<><HeaderWrapper /><MenuPage /><Footer /></>} />
-          <Route path="/product/:id" element={<><HeaderWrapper /><ProductPage /><Footer /></>} />
-          <Route path="/cart" element={<><HeaderWrapper /><CartPage /><Footer /></>} />
-          <Route path="/reserve" element={<><HeaderWrapper /><ReservePage /><Footer /></>} />
-          <Route path="/contact" element={<><HeaderWrapper /><ContactPage /><Footer /></>} />
-          <Route path="/account" element={<><HeaderWrapper /><AccountPage /><Footer /></>} />
-          <Route path="*" element={<><HeaderWrapper /><div className="container"><h2>404 - Page Not Found</h2></div><Footer /></>} />
-        </Routes>
-      </div>
-    </Router>
+    <PasswordGate>
+      <Router>
+        <AuthProvider>
+          <OrderProvider>
+            <div className="app">
+              <Routes>
+                <Route path="/" element={<><HeaderWrapper /><Home /><Footer /></>} />
+                <Route path="/menu" element={<><HeaderWrapper /><MenuPage /><Footer /></>} />
+                <Route path="/product/:id" element={<><HeaderWrapper /><ProductPage /><Footer /></>} />
+                <Route path="/cart" element={<><HeaderWrapper /><CartPage /><Footer /></>} />
+                <Route path="/checkout" element={<><HeaderWrapper /><CheckoutPage /><Footer /></>} />
+                <Route path="/reserve" element={<><HeaderWrapper /><ReservePage /><Footer /></>} />
+                <Route path="/contact" element={<><HeaderWrapper /><ContactPage /><Footer /></>} />
+                <Route path="/account" element={<><HeaderWrapper /><AccountPage /><Footer /></>} />
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/signup" element={<SignUpPage />} />
+                <Route path="/admin" element={
+                  <ProtectedRoute requiredRole="equipier">
+                    <><HeaderWrapper /><AdminDashboard /><Footer /></>
+                  </ProtectedRoute>
+                } />
+                <Route path="/unauthorized" element={<><HeaderWrapper /><UnauthorizedPage /><Footer /></>} />
+                <Route path="*" element={<><HeaderWrapper /><div className="container"><h2>404 - Page Not Found</h2></div><Footer /></>} />
+              </Routes>
+            </div>
+          </OrderProvider>
+        </AuthProvider>
+      </Router>
+    </PasswordGate>
   )
 }
 
-function HeaderWrapper() { const [cart] = useLocalState('coq_cart', []); return <Header cartCount={cart.reduce((s, i) => s + i.qty, 0)} /> }
+function HeaderWrapper() {
+  const { cart } = useOrder();
+  const { user, profile, signOut } = useAuth();
+  return <Header cartCount={cart.reduce((s, i) => s + i.qty, 0)} user={user} profile={profile} onLogout={signOut} />;
+}
