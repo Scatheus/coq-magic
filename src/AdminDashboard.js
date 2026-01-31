@@ -159,7 +159,14 @@ function OrderCard({ order, onStatusChange, onBlacklist, onShowConfirm }) {
             onShowConfirm({
                 title: 'Avancer le statut',
                 message: `Passer la commande au statut "${nextLabel}" ?`,
-                onConfirm: () => onStatusChange(order.id, statusConfig.next),
+                onConfirm: async () => {
+                    console.log('Advancing order', order.id, 'to', statusConfig.next);
+                    const result = await onStatusChange(order.id, statusConfig.next);
+                    console.log('Status change result:', result);
+                    if (!result?.success) {
+                        alert('Erreur: ' + (result?.error || 'Échec de la mise à jour'));
+                    }
+                },
                 danger: false
             });
         }
@@ -169,7 +176,14 @@ function OrderCard({ order, onStatusChange, onBlacklist, onShowConfirm }) {
         onShowConfirm({
             title: 'Annuler la commande',
             message: 'Êtes-vous sûr de vouloir annuler cette commande ? Cette action est irréversible.',
-            onConfirm: () => onStatusChange(order.id, 'cancelled'),
+            onConfirm: async () => {
+                console.log('Cancelling order', order.id);
+                const result = await onStatusChange(order.id, 'cancelled');
+                console.log('Cancel result:', result);
+                if (!result?.success) {
+                    alert('Erreur: ' + (result?.error || 'Échec de l\'annulation'));
+                }
+            },
             danger: true
         });
     };
@@ -178,7 +192,14 @@ function OrderCard({ order, onStatusChange, onBlacklist, onShowConfirm }) {
         onShowConfirm({
             title: 'Bloquer ce client',
             message: `Le numéro ${order.customer_phone} sera blacklisté et ne pourra plus commander.`,
-            onConfirm: () => onBlacklist(order.customer_phone, true),
+            onConfirm: async () => {
+                console.log('Blacklisting', order.customer_phone);
+                const result = await onBlacklist(order.customer_phone, true);
+                console.log('Blacklist result:', result);
+                if (!result?.success) {
+                    alert('Erreur: ' + (result?.error || 'Échec du blocage'));
+                }
+            },
             danger: true
         });
     };
@@ -611,15 +632,21 @@ export default function AdminDashboard() {
 
     // Handle status change
     const handleStatusChange = async (orderId, newStatus) => {
+        console.log('handleStatusChange called:', orderId, newStatus);
         const result = await updateOrderStatus(orderId, newStatus);
-        if (result.success) loadOrders();
-        setConfirmModal({ show: false });
+        console.log('updateOrderStatus result:', result);
+        if (result.success) {
+            loadOrders();
+        }
+        return result; // Return result for callback to check
     };
 
     // Handle blacklist
     const handleBlacklist = async (phone, blacklist) => {
-        await setCustomerBlacklist(phone, blacklist);
-        setConfirmModal({ show: false });
+        console.log('handleBlacklist called:', phone, blacklist);
+        const result = await setCustomerBlacklist(phone, blacklist);
+        console.log('setCustomerBlacklist result:', result);
+        return result; // Return result for callback to check
     };
 
     // Show confirmation modal
