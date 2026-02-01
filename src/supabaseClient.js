@@ -22,8 +22,16 @@ import { createClient } from '@supabase/supabase-js';
 const SUPABASE_URL = process.env.REACT_APP_SUPABASE_URL || 'YOUR_SUPABASE_URL';
 const SUPABASE_ANON_KEY = process.env.REACT_APP_SUPABASE_ANON_KEY || 'YOUR_SUPABASE_ANON_KEY';
 
-// Create and export the Supabase client
-export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+// Create and export the Supabase client with explicit auth options for session persistence
+export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: {
+        persistSession: true,           // Persist session in localStorage
+        autoRefreshToken: true,         // Auto-refresh tokens before they expire
+        detectSessionInUrl: true,       // Detect OAuth sessions in URL (for Google login)
+        storageKey: 'coq-magic-auth',   // Custom storage key for session
+        storage: window.localStorage    // Explicitly use localStorage
+    }
+});
 
 // Check if Supabase is configured
 export const isSupabaseConfigured = () => {
