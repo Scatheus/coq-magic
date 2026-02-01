@@ -235,8 +235,8 @@ section{scroll-margin-top:100px}
   .hero-buttons .btn{width:100%;padding:16px 24px;font-size:15px;font-weight:800;border-radius:14px;min-height:52px}
   .hero-card{display:none}
   
-  /* Sections */
-  .container{padding:40px 20px}
+  /* Sections - Full width on mobile */
+  .container{padding:40px 20px;max-width:100%}
   .section-title{flex-direction:column;align-items:flex-start;gap:12px;margin-bottom:32px}
   .section-title h2{font-size:30px;line-height:1.2}
   .section-subtitle{font-size:14px;margin-top:8px;color:var(--muted)}
@@ -531,7 +531,7 @@ function Footer() {
     <>
       <div className="container" style={{ paddingBottom: 0 }}>
         <div className="footer-banner">
-          <video style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover', zIndex: 1, filter: 'blur(3px)' }} autoPlay muted loop playsInline preload="auto">
+          <video style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover', zIndex: 1, filter: 'blur(3px)' }} autoPlay muted loop playsInline preload="auto" poster="/assets/menu/540991502_771025415534978_3591720617709454728_n.jpg">
             <source src="/assets/videos/AQO7Vjy0kaFcaQxG5tCiBoW2lfOVWgqo2_FJ_wya_6dypjigQotj5eD7ECZBHVGdLhrEfwKMmZDPfzlUzRkvg-ARhRlKvDsdslOf6UY.mp4" type="video/mp4" />
           </video>
           <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', background: 'linear-gradient(135deg,rgba(10,10,10,0.4),rgba(15,15,15,0.7))', zIndex: 2 }} />
@@ -844,7 +844,7 @@ function Hero() {
   const heroVideo = '/assets/videos/AQONWYGfRoaiRLKFjqXZ3H_4OKruJqjPY1Tx0qK2_YTrXxb-TByzb-6QpCTV6d3hUG_eb0iSYdTZ2zs9-If0JURmirCoM8Vlt6vfd7s.mp4';
   return (
     <section className="hero" style={{ position: 'relative' }}>
-      <video style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center', filter: 'blur(3px)' }} autoPlay muted loop playsInline preload="auto">
+      <video style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center', filter: 'blur(3px)' }} autoPlay muted loop playsInline preload="auto" poster="/assets/menu/540991502_771025415534978_3591720617709454728_n.jpg">
         <source src={heroVideo} type="video/mp4" />
       </video>
       <div className="hero-overlay" style={{ background: 'linear-gradient(90deg, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.7) 40%, rgba(0,0,0,0.4) 60%, transparent 100%)' }} />
@@ -1093,7 +1093,7 @@ function ProductCard({ item }) {
   return (
     <div className="card" style={{ cursor: 'pointer' }}>
       <div className="thumb" onClick={() => navigate('/product/' + item.id)} style={{ cursor: 'pointer' }}>
-        <img src={item.img} alt={item.title} />
+        <img src={item.img} alt={item.title} loading="lazy" />
       </div>
       <h3 onClick={() => navigate('/product/' + item.id)} style={{ cursor: 'pointer' }}>{item.title}</h3>
       <div className="card-desc">{item.desc}</div>

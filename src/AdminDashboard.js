@@ -88,17 +88,90 @@ const DASHBOARD_CSS = `
     .admin-dashboard .menu-grid { grid-template-columns: repeat(3, 1fr) !important; }
 }
 
-/* Mobile Phone (600px and below) */
+/* Mobile Phone (600px and below) - COMPREHENSIVE FIX */
 @media (max-width: 600px) {
-    .admin-dashboard { padding: 10px !important; min-width: 0 !important; }
-    .admin-dashboard .admin-stats { grid-template-columns: 1fr 1fr !important; }
+    /* Make dashboard full width on mobile */
+    .admin-dashboard { 
+        padding: 10px !important; 
+        min-width: 0 !important; 
+        max-width: 100vw !important;
+        width: 100% !important;
+        overflow-x: hidden !important;
+    }
+    
+    /* Override container restrictions on mobile */
+    .admin-dashboard.container {
+        max-width: 100% !important;
+        padding-left: 10px !important;
+        padding-right: 10px !important;
+    }
+    
+    /* Stats grid - 2 columns on mobile */
+    .admin-dashboard .admin-stats { grid-template-columns: 1fr 1fr !important; gap: 8px !important; }
+    
+    /* Menu grid - 2 columns on mobile */
     .admin-dashboard .menu-grid { grid-template-columns: repeat(2, 1fr) !important; gap: 10px !important; }
-    .admin-dashboard .order-actions { flex-direction: column; gap: 8px !important; }
+    
+    /* Order cards - Full width, compact layout */
+    .admin-dashboard .order-card {
+        width: 100% !important;
+        margin-bottom: 12px !important;
+        border-radius: 12px !important;
+    }
+    
+    /* Order actions - Stack vertically */
+    .admin-dashboard .order-actions { 
+        flex-direction: column !important; 
+        gap: 8px !important;
+        width: 100% !important;
+    }
     .admin-dashboard .order-actions button, 
-    .admin-dashboard .order-actions a { width: 100% !important; justify-content: center; padding: 12px !important; }
-    .admin-dashboard h2 { font-size: 20px !important; }
-    .admin-dashboard .modal-content { width: 95% !important; padding: 16px !important; max-height: 85vh !important; overflow-y: auto !important; }
+    .admin-dashboard .order-actions a { 
+        width: 100% !important; 
+        justify-content: center !important; 
+        padding: 12px !important;
+        font-size: 13px !important;
+    }
+    
+    /* Header text */
+    .admin-dashboard h2 { font-size: 18px !important; }
+    .admin-dashboard p { font-size: 13px !important; }
+    
+    /* Filter buttons - Horizontal scroll */
+    .admin-dashboard > div > div:nth-child(3) > div:first-child {
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+        scrollbar-width: none !important;
+        padding-bottom: 8px !important;
+    }
+    
+    /* Tabs - Horizontal scroll */
+    .admin-dashboard > div:nth-child(4) {
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+        flex-wrap: nowrap !important;
+    }
+    .admin-dashboard > div:nth-child(4) button {
+        white-space: nowrap !important;
+        flex-shrink: 0 !important;
+        padding: 10px 14px !important;
+        font-size: 12px !important;
+    }
+    
+    /* Modal content */
+    .admin-dashboard .modal-content { 
+        width: 95% !important; 
+        padding: 16px !important; 
+        max-height: 85vh !important; 
+        overflow-y: auto !important; 
+    }
     .admin-dashboard .rec-modal-item { padding: 14px !important; }
+    
+    /* Role badge - Smaller on mobile */
+    .admin-dashboard span[style*="borderRadius: 20"] {
+        font-size: 10px !important;
+        padding: 3px 8px !important;
+    }
 }
 
 /* Recommendation Modal Styling */
@@ -339,7 +412,7 @@ function OrderCard({ order, onStatusChange, onBlacklist, onShowConfirm }) {
                     <div style={{ background: 'rgba(255,255,255,0.03)', borderRadius: 8, padding: 12, marginBottom: 16 }}>
                         {(order.items || []).map((item, idx) => (
                             <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', fontSize: 13 }}>
-                                <span style={{ color: 'var(--text)' }}>{item.qty}x {item.name}</span>
+                                <span style={{ color: 'var(--text)' }}>{item.qty}x {item.title || item.name}</span>
                                 <span style={{ color: 'var(--muted)' }}>{item.price * item.qty} DH</span>
                             </div>
                         ))}
