@@ -97,7 +97,18 @@ export function AuthProvider({ children }) {
                 if (session?.user) {
                     setUser(session.user);
 
-                    // STEP 4: Fetch fresh profile from database
+                    // Restore profile from localStorage immediately so we never show user without profile (avoids Accès Refusé on refresh)
+                    const savedProfileRaw = localStorage.getItem('coq_profile');
+                    if (savedProfileRaw && isMounted) {
+                        try {
+                            const parsed = JSON.parse(savedProfileRaw);
+                            if (parsed?.role && parsed?.email === session.user.email) {
+                                setProfile(parsed);
+                            }
+                        } catch (e) { /* ignore */ }
+                    }
+
+                    // STEP 4: Fetch fresh profile from database (will update profile when done)
                     try {
                         console.log('InitAuth: Fetching profile for:', session.user.email, session.user.id);
 
@@ -144,7 +155,9 @@ export function AuthProvider({ children }) {
                         }
                     }
                 } else {
-                    // No session - clear saved profile
+                    // No session - clear state and saved profile
+                    setUser(null);
+                    setProfile(null);
                     localStorage.removeItem('coq_profile');
                 }
             } catch (err) {
@@ -162,13 +175,13 @@ export function AuthProvider({ children }) {
             }
         };
 
-        // Failsafe timeout - but profile should already be restored from localStorage
+        // Failsafe timeout so we never hang forever (profile is restored from localStorage so dashboard won't show Accès Refusé)
         timeoutId = setTimeout(() => {
             if (isMounted) {
-                console.warn('Auth init timeout (8s) - forcing loading to false');
+                console.warn('Auth init timeout (12s) - forcing loading to false');
                 setLoading(false);
             }
-        }, 8000);
+        }, 12000);
 
         initAuth();
 
@@ -179,10 +192,27 @@ export function AuthProvider({ children }) {
                 async (event, session) => {
                     if (!isMounted) return;
 
-                    if (session?.user) {
-                        setUser(session.user);
+                    // Don't clear state on INITIAL_SESSION with null - let initAuth's getSession() drive state (avoids wiping profile on refresh)
+                    if (!session?.user) {
+                        if (event === 'SIGNED_OUT') {
+                            setUser(null);
+                            setProfile(null);
+                        }
+                        if (isMounted) setLoading(false);
+                        return;
+                    }
+
+                    setUser(session.user);
+                    // Restore profile from localStorage immediately so UI never sees user without profile
+                    const savedProfileRaw = localStorage.getItem('coq_profile');
+                    if (savedProfileRaw) {
                         try {
-                            console.log('Fetching profile for:', session.user.email, session.user.id);
+                            const parsed = JSON.parse(savedProfileRaw);
+                            if (parsed?.role && parsed?.email === session.user.email) setProfile(parsed);
+                        } catch (e) { /* ignore */ }
+                    }
+                    try {
+                        console.log('Fetching profile for:', session.user.email, session.user.id);
 
                             let { data: profileData, error: profileError } = await supabase
                                 .from('user_profiles')
@@ -214,6 +244,7 @@ export function AuthProvider({ children }) {
                                 const finalProfile = { ...profileData, role: effectiveRole, email: session.user.email };
                                 console.log('Setting final profile:', finalProfile);
                                 setProfile(finalProfile);
+                                localStorage.setItem('coq_profile', JSON.stringify(finalProfile));
                             }
                         } catch (err) {
                             console.error('CRITICAL PROFILE FETCH ERROR:', err);
@@ -221,10 +252,6 @@ export function AuthProvider({ children }) {
                                 setProfile({ role: 'client', email: session.user.email });
                             }
                         }
-                    } else {
-                        setUser(null);
-                        setProfile(null);
-                    }
                     if (isMounted) setLoading(false);
                 }
             );
