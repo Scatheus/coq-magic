@@ -914,7 +914,11 @@ function ReservationsTab({ onShowConfirm }) {
     const loadReservations = useCallback(async () => {
         setLoading(true);
         try {
-            const result = await getReservations();
+            const TIMEOUT_MS = 35000;
+            const result = await Promise.race([
+                getReservations(),
+                new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), TIMEOUT_MS))
+            ]);
             setReservations(result?.reservations ?? []);
         } catch (e) {
             console.warn('ReservationsTab load:', e?.message || e);
@@ -1020,7 +1024,11 @@ function MessagesTab({ onShowConfirm }) {
     const loadMessages = useCallback(async () => {
         setLoading(true);
         try {
-            const result = await getContactMessages();
+            const TIMEOUT_MS = 35000;
+            const result = await Promise.race([
+                getContactMessages(),
+                new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), TIMEOUT_MS))
+            ]);
             setMessages(result?.messages ?? []);
         } catch (e) {
             console.warn('MessagesTab load:', e?.message || e);
@@ -1123,27 +1131,32 @@ export default function AdminDashboard() {
     const [isLoading, setIsLoading] = useState(true);
     const [confirmModal, setConfirmModal] = useState({ show: false, title: '', message: '', onConfirm: null, danger: false });
 
-    // Load orders: timeout + one retry when Supabase is slow (e.g. cold start); try/finally so we never stay stuck
+    // Load orders: timeout on BOTH first try and retry so we never hang on "Chargement..." (Supabase can be slow on cold start)
     const loadOrders = useCallback(async () => {
         setIsLoading(true);
         try {
             if (isSupabaseConfigured()) {
-                const ORDER_LOAD_TIMEOUT_MS = 25000;
+                const ORDER_LOAD_TIMEOUT_MS = 40000; // 40s each attempt
+                const withTimeout = (p) => Promise.race([
+                    p,
+                    new Promise((_, reject) =>
+                        setTimeout(() => reject(new Error('Orders load timeout')), ORDER_LOAD_TIMEOUT_MS)
+                    )
+                ]);
                 let result;
                 try {
-                    result = await Promise.race([
-                        getOrders(),
-                        new Promise((_, reject) =>
-                            setTimeout(() => reject(new Error('Orders load timeout')), ORDER_LOAD_TIMEOUT_MS)
-                        )
-                    ]);
-                } catch (timeoutErr) {
-                    // One retry after 2s (Supabase may be waking up)
-                    console.warn('AdminDashboard loadOrders: timeout, retrying in 2s...');
-                    await new Promise(r => setTimeout(r, 2000));
-                    result = await getOrders();
+                    result = await withTimeout(getOrders());
+                } catch (firstErr) {
+                    console.warn('AdminDashboard loadOrders: timeout, retrying in 3s...');
+                    await new Promise(r => setTimeout(r, 3000));
+                    try {
+                        result = await withTimeout(getOrders());
+                    } catch (retryErr) {
+                        result = { success: false, orders: [] };
+                    }
                 }
                 if (result?.success) setOrders(result.orders ?? []);
+                else setOrders([]);
             } else {
                 setOrders([]);
             }
@@ -1291,7 +1304,17 @@ export default function AdminDashboard() {
                     {/* Orders List */}
                     {filteredOrders.length === 0 ? (
                         <div style={{ textAlign: 'center', padding: 60, color: 'var(--muted)' }}>
-                            {isLoading ? 'Chargement...' : 'Aucune commande trouvée'}
+                            {isLoading ? (
+                                'Chargement...'
+                            ) : (
+                                <>
+                                    <p style={{ marginBottom: 16 }}>Aucune commande trouvée.</p>
+                                    <p style={{ fontSize: 13, marginBottom: 16 }}>Si les données ne s&apos;affichent pas après un rafraîchissement, le serveur peut être en démarrage. Cliquez <strong>Actualiser</strong> pour réessayer.</p>
+                                    <button onClick={loadOrders} className="btn primary" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                                        <IconRefresh /> Actualiser
+                                    </button>
+                                </>
+                            )}
                         </div>
                     ) : (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
