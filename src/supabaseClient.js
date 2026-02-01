@@ -534,3 +534,142 @@ export async function deleteMenuItem(itemId) {
 
 export default supabase;
 
+// ================== RESERVATION FUNCTIONS ==================
+
+/**
+ * Create a new reservation
+ * @param {Object} reservation - Reservation details
+ */
+export async function createReservation(reservation) {
+    try {
+        const { data, error } = await supabase
+            .from('reservations')
+            .insert([{
+                name: reservation.name,
+                phone: reservation.phone,
+                date: reservation.date,
+                time: reservation.time,
+                guests: reservation.guests,
+                notes: reservation.notes || '',
+                status: 'pending'
+            }])
+            .select()
+            .single();
+
+        if (error) throw error;
+        return { success: true, reservation: data };
+    } catch (error) {
+        console.error('Error creating reservation:', error);
+        return { success: false, error: error.message };
+    }
+}
+
+/**
+ * Get all reservations
+ * @returns {Array} List of reservations
+ */
+export async function getReservations() {
+    try {
+        const { data, error } = await supabase
+            .from('reservations')
+            .select('*')
+            .order('created_at', { ascending: false });
+
+        if (error) throw error;
+        return { success: true, reservations: data || [] };
+    } catch (error) {
+        console.error('Error fetching reservations:', error);
+        return { success: false, error: error.message, reservations: [] };
+    }
+}
+
+/**
+ * Update reservation status
+ * @param {string} id - Reservation ID
+ * @param {string} status - New status (confirmed/cancelled/pending)
+ */
+export async function updateReservationStatus(id, status) {
+    try {
+        const { data, error } = await supabase
+            .from('reservations')
+            .update({ status })
+            .eq('id', id)
+            .select()
+            .single();
+
+        if (error) throw error;
+        return { success: true, reservation: data };
+    } catch (error) {
+        console.error('Error updating reservation status:', error);
+        return { success: false, error: error.message };
+    }
+}
+
+// ================== CONTACT MESSAGE FUNCTIONS ==================
+
+/**
+ * Create a new contact message
+ * @param {Object} msg - Message details
+ */
+export async function createContactMessage(msg) {
+    try {
+        const { data, error } = await supabase
+            .from('contact_messages')
+            .insert([{
+                name: msg.name,
+                contact: msg.contact,
+                message: msg.msg || msg.message,
+                is_read: false
+            }])
+            .select()
+            .single();
+
+        if (error) throw error;
+        return { success: true, message: data };
+    } catch (error) {
+        console.error('Error creating message:', error);
+        return { success: false, error: error.message };
+    }
+}
+
+/**
+ * Get all contact messages
+ * @returns {Array} List of messages
+ */
+export async function getContactMessages() {
+    try {
+        const { data, error } = await supabase
+            .from('contact_messages')
+            .select('*')
+            .order('created_at', { ascending: false });
+
+        if (error) throw error;
+        return { success: true, messages: data || [] };
+    } catch (error) {
+        console.error('Error fetching messages:', error);
+        return { success: false, error: error.message, messages: [] };
+    }
+}
+
+/**
+ * Mark message as read
+ * @param {string} id - Message ID
+ */
+export async function markMessageRead(id) {
+    try {
+        const { data, error } = await supabase
+            .from('contact_messages')
+            .update({ is_read: true })
+            .eq('id', id)
+            .select()
+            .single();
+
+        if (error) throw error;
+        return { success: true, message: data };
+    } catch (error) {
+        console.error('Error marking message as read:', error);
+        return { success: false, error: error.message };
+    }
+}
+
+

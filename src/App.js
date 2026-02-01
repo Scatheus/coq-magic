@@ -1289,8 +1289,42 @@ function MenuPage() {
 
 function ProductPage() {
   const { id } = useParams();
-  useEffect(() => { window.scrollTo(0, 0); }, [id]);
-  const item = SAMPLE_MENU.find(x => String(x.id) === id) || { title: 'Non trouvé', desc: '', price: 0, img: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?q=80&w=900&auto=format&fit=crop' };
+  const [item, setItem] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    // Try to load from Supabase first, fallback to SAMPLE_MENU
+    const loadProduct = async () => {
+      setLoading(true);
+      try {
+        const { getMenuItems } = await import('./supabaseClient');
+        const result = await getMenuItems();
+        if (result.success && result.items?.length > 0) {
+          const found = result.items.find(x => String(x.id) === id);
+          if (found) {
+            setItem({
+              id: found.id,
+              title: found.title,
+              desc: found.description || '',
+              price: found.price,
+              img: found.image_url || 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?q=80&w=900',
+              category: found.category
+            });
+            setLoading(false);
+            return;
+          }
+        }
+      } catch (e) {
+        console.log('Fallback to sample menu');
+      }
+      // Fallback to SAMPLE_MENU
+      const sample = SAMPLE_MENU.find(x => String(x.id) === id);
+      setItem(sample || { title: 'Non trouvé', desc: '', price: 0, img: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?q=80&w=900' });
+      setLoading(false);
+    };
+    loadProduct();
+  }, [id]);
 
   const { addToCart } = useOrder();
   const [qty, setQty] = useState(1);
@@ -1304,47 +1338,53 @@ function ProductPage() {
 
   return (
     <div className="container" style={{ paddingTop: 40 }}>
-      <Link to="/menu" style={{ color: 'var(--accent)', textDecoration: 'none', marginBottom: '24px', display: 'inline-flex', alignItems: 'center', gap: 8, transition: 'all 0.3s', padding: '8px 12px', borderRadius: '8px' }} onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(220,20,20,0.1)'; e.currentTarget.style.transform = 'translateX(-4px)' }} onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.transform = 'translateX(0)' }}>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M19 12H5M12 19l-7-7 7-7" /></svg>
-        Retour au Menu
-      </Link>
-      <div className="product-page">
-        <div className="product-hero"><img src={item.img} alt={item.title} style={{ width: '100%', height: 'auto', display: 'block' }} /></div>
-        <div>
-          <small style={{ color: 'var(--accent)', fontWeight: 800, fontSize: '12px', letterSpacing: '1px', textTransform: 'uppercase' }}>Spécialité</small>
-          <h2 style={{ color: 'var(--text)', marginTop: '8px', marginBottom: '16px', fontSize: '32px' }}>{item.title}</h2>
-          <p style={{ color: 'var(--muted)', fontSize: '16px', lineHeight: 1.6, marginBottom: '24px' }}>{item.desc}</p>
+      {loading || !item ? (
+        <div style={{ textAlign: 'center', padding: 60, color: 'var(--muted)' }}>Chargement...</div>
+      ) : (
+        <>
+          <Link to="/menu" style={{ color: 'var(--accent)', textDecoration: 'none', marginBottom: '24px', display: 'inline-flex', alignItems: 'center', gap: 8, transition: 'all 0.3s', padding: '8px 12px', borderRadius: '8px' }} onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(220,20,20,0.1)'; e.currentTarget.style.transform = 'translateX(-4px)' }} onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.transform = 'translateX(0)' }}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M19 12H5M12 19l-7-7 7-7" /></svg>
+            Retour au Menu
+          </Link>
+          <div className="product-page">
+            <div className="product-hero"><img src={item.img} alt={item.title} style={{ width: '100%', height: 'auto', display: 'block' }} /></div>
+            <div>
+              <small style={{ color: 'var(--accent)', fontWeight: 800, fontSize: '12px', letterSpacing: '1px', textTransform: 'uppercase' }}>Spécialité</small>
+              <h2 style={{ color: 'var(--text)', marginTop: '8px', marginBottom: '16px', fontSize: '32px' }}>{item.title}</h2>
+              <p style={{ color: 'var(--muted)', fontSize: '16px', lineHeight: 1.6, marginBottom: '24px' }}>{item.desc}</p>
 
-          <div style={{ background: 'var(--luxury-dark)', border: '1px solid var(--border)', borderRadius: '12px', padding: '16px', marginBottom: '24px', transition: 'all 0.3s' }} onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'rgba(220,20,20,0.4)'; e.currentTarget.style.boxShadow = '0 4px 16px rgba(220,20,20,0.15)' }} onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.boxShadow = 'none' }}>
-            <div style={{ fontSize: '12px', color: 'var(--muted)', marginBottom: '6px', textTransform: 'uppercase' }}>Prix unitaire</div>
-            <div style={{ fontWeight: 900, color: 'var(--accent)', fontSize: '36px' }}>{item.price} DH</div>
-          </div>
+              <div style={{ background: 'var(--luxury-dark)', border: '1px solid var(--border)', borderRadius: '12px', padding: '16px', marginBottom: '24px', transition: 'all 0.3s' }} onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'rgba(220,20,20,0.4)'; e.currentTarget.style.boxShadow = '0 4px 16px rgba(220,20,20,0.15)' }} onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.boxShadow = 'none' }}>
+                <div style={{ fontSize: '12px', color: 'var(--muted)', marginBottom: '6px', textTransform: 'uppercase' }}>Prix unitaire</div>
+                <div style={{ fontWeight: 900, color: 'var(--accent)', fontSize: '36px' }}>{item.price} DH</div>
+              </div>
 
-          <div style={{ marginBottom: '24px' }}>
-            <label style={{ display: 'block', color: 'var(--text)', fontWeight: 700, marginBottom: '8px' }}>Quantité</label>
-            <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-              <button className="btn" onClick={() => setQty(Math.max(1, qty - 1))} style={{ width: '48px', height: '48px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', fontWeight: 900 }}>−</button>
-              <input type="number" value={qty} min={1} onChange={e => setQty(parseInt(e.target.value || 1))} style={{ width: '100px', padding: '12px', borderRadius: '10px', border: '2px solid var(--border)', background: 'var(--luxury-dark)', color: 'var(--text)', textAlign: 'center', fontWeight: 700, fontSize: '16px' }} />
-              <button className="btn" onClick={() => setQty(qty + 1)} style={{ width: '48px', height: '48px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', fontWeight: 900 }}>+</button>
+              <div style={{ marginBottom: '24px' }}>
+                <label style={{ display: 'block', color: 'var(--text)', fontWeight: 700, marginBottom: '8px' }}>Quantité</label>
+                <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                  <button className="btn" onClick={() => setQty(Math.max(1, qty - 1))} style={{ width: '48px', height: '48px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', fontWeight: 900 }}>−</button>
+                  <input type="number" value={qty} min={1} onChange={e => setQty(parseInt(e.target.value || 1))} style={{ width: '100px', padding: '12px', borderRadius: '10px', border: '2px solid var(--border)', background: 'var(--luxury-dark)', color: 'var(--text)', textAlign: 'center', fontWeight: 700, fontSize: '16px' }} />
+                  <button className="btn" onClick={() => setQty(qty + 1)} style={{ width: '48px', height: '48px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', fontWeight: 900 }}>+</button>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <button className="btn primary" onClick={add} style={{ padding: '16px', fontSize: '16px', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, width: '100%' }}>
+                  <IconCart />
+                  Ajouter au Panier
+                </button>
+                <Link to="/cart" className="btn" style={{ padding: '16px', fontSize: '16px', fontWeight: 800, textAlign: 'center', textDecoration: 'none', width: '100%' }}>Voir le Panier</Link>
+                <Link to="/menu" className="btn" style={{ padding: '16px', fontSize: '16px', fontWeight: 800, textAlign: 'center', textDecoration: 'none', width: '100%' }}>Retour au Menu</Link>
+              </div>
             </div>
           </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <button className="btn primary" onClick={add} style={{ padding: '16px', fontSize: '16px', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, width: '100%' }}>
-              <IconCart />
-              Ajouter au Panier
-            </button>
-            <Link to="/cart" className="btn" style={{ padding: '16px', fontSize: '16px', fontWeight: 800, textAlign: 'center', textDecoration: 'none', width: '100%' }}>Voir le Panier</Link>
-            <Link to="/menu" className="btn" style={{ padding: '16px', fontSize: '16px', fontWeight: 800, textAlign: 'center', textDecoration: 'none', width: '100%' }}>Retour au Menu</Link>
-          </div>
-        </div>
-      </div>
-      <Modal
-        isOpen={showModal}
-        title={<span style={{ display: 'flex', alignItems: 'center', gap: 10 }}><IconCheck /> Ajouté au Panier</span>}
-        message={`${qty} × ${item.title} a été ajouté à votre panier.`}
-        onClose={() => setShowModal(false)}
-      />
+          <Modal
+            isOpen={showModal}
+            title={<span style={{ display: 'flex', alignItems: 'center', gap: 10 }}><IconCheck /> Ajouté au Panier</span>}
+            message={`${qty} × ${item.title} a été ajouté à votre panier.`}
+            onClose={() => setShowModal(false)}
+          />
+        </>
+      )}
     </div>
   )
 }
@@ -1440,18 +1480,36 @@ function CartPage() {
 }
 
 function ReservePage() {
-  const [reservations, setReservations] = useLocalState('coq_reservations', []);
+  const [reservations, setReservations] = useState([]); // Session-only history
   const [form, setForm] = useState({ name: '', phone: '', date: '', time: '', guests: '2', notes: '' });
   const [showModal, setShowModal] = useState(false);
-  const submit = e => {
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const submit = async e => {
     e.preventDefault();
     if (!form.name || !form.phone || !form.date || !form.time) {
-      alert('Please fill all required fields');
+      alert('Veuillez remplir tous les champs obligatoires');
       return
     }
-    setReservations([...reservations, { ...form, id: uid('RES'), created: new Date().toISOString() }]);
-    setShowModal(true);
-    setForm({ name: '', phone: '', date: '', time: '', guests: '2', notes: '' });
+
+    setIsSubmitting(true);
+    try {
+      const { createReservation } = await import('./supabaseClient');
+      const result = await createReservation(form);
+
+      if (result.success) {
+        setReservations([...reservations, { ...form, id: result.reservation?.id || Date.now(), created: new Date().toISOString() }]);
+        setShowModal(true);
+        setForm({ name: '', phone: '', date: '', time: '', guests: '2', notes: '' });
+      } else {
+        alert('Erreur: ' + (result.error || 'Impossible de créer la réservation'));
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Une erreur est survenue');
+    } finally {
+      setIsSubmitting(false);
+    }
   }
   return (
     <div className="container">
@@ -1468,19 +1526,24 @@ function ReservePage() {
         </select>
         <textarea placeholder="Demandes spéciales ou notes" value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} rows={3}></textarea>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button className="btn primary" type="submit">Confirmer la Réservation</button>
+          <button className="btn primary" type="submit" disabled={isSubmitting}>
+            {isSubmitting ? 'Confirmation...' : 'Confirmer la Réservation'}
+          </button>
         </div>
       </form>
 
-      <div style={{ marginTop: 18 }}>
-        <h3 style={{ color: 'var(--text)' }}>Vos Réservations</h3>
-        {reservations.length === 0 ? <div style={{ color: 'var(--muted)' }}>Aucune réservation pour le moment.</div> : reservations.slice().reverse().map(r => (
-          <div key={r.id} className="card" style={{ marginTop: 8 }}>
-            <strong style={{ color: 'var(--text)' }}>{r.name}</strong> — {r.date} à {r.time} ({r.guests} {r.guests === '1' ? 'Personne' : 'Personnes'})
-            <div style={{ color: 'var(--muted)' }}>📞 {r.phone} • {r.notes}</div>
-          </div>
-        ))}
-      </div>
+      {reservations.length > 0 && (
+        <div style={{ marginTop: 18 }}>
+          <h3 style={{ color: 'var(--text)' }}>Vos Réservations Récentes</h3>
+          {reservations.slice().reverse().map(r => (
+            <div key={r.id} className="card" style={{ marginTop: 8 }}>
+              <strong style={{ color: 'var(--text)' }}>{r.name}</strong> — {r.date} à {r.time} ({r.guests} {r.guests === '1' ? 'Personne' : 'Personnes'})
+              <div style={{ color: 'var(--muted)' }}>📞 {r.phone} • {r.notes}</div>
+              <div style={{ color: 'var(--accent)', fontSize: '12px', marginTop: 4 }}>✓ Demande envoyée</div>
+            </div>
+          ))}
+        </div>
+      )}
 
       <Modal
         isOpen={showModal}
@@ -1493,18 +1556,36 @@ function ReservePage() {
 }
 
 function ContactPage() {
-  const [messages, setMessages] = useLocalState('coq_messages', []);
+  const [messages, setMessages] = useState([]); // Session-only history
   const [form, setForm] = useState({ name: '', contact: '', msg: '' });
   const [showModal, setShowModal] = useState(false);
-  const submit = e => {
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const submit = async e => {
     e.preventDefault();
     if (!form.name || !form.contact || !form.msg) {
-      alert('Please fill all fields');
+      alert('Veuillez remplir tous les champs');
       return
     }
-    setMessages([...messages, { ...form, id: uid('MSG'), created: new Date().toISOString() }]);
-    setShowModal(true);
-    setForm({ name: '', contact: '', msg: '' });
+
+    setIsSubmitting(true);
+    try {
+      const { createContactMessage } = await import('./supabaseClient');
+      const result = await createContactMessage(form);
+
+      if (result.success) {
+        setMessages([...messages, { ...form, id: result.message?.id || Date.now(), created: new Date().toISOString() }]);
+        setShowModal(true);
+        setForm({ name: '', contact: '', msg: '' });
+      } else {
+        alert('Erreur: ' + (result.error || 'Impossible d\'envoyer le message'));
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Une erreur est survenue');
+    } finally {
+      setIsSubmitting(false);
+    }
   }
   return (
     <div className="container">
@@ -1513,15 +1594,19 @@ function ContactPage() {
         <input placeholder="Nom complet" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
         <input placeholder="Email ou Téléphone" value={form.contact} onChange={e => setForm({ ...form, contact: e.target.value })} required />
         <textarea placeholder="Votre message" value={form.msg} onChange={e => setForm({ ...form, msg: e.target.value })} rows={5} required></textarea>
-        <button className="btn primary" type="submit">Envoyer le Message</button>
+        <button className="btn primary" type="submit" disabled={isSubmitting}>
+          {isSubmitting ? 'Envoi...' : 'Envoyer le Message'}
+        </button>
       </form>
 
-      <div style={{ marginTop: 18 }}>
-        <h3 style={{ color: 'var(--text)' }}>Messages</h3>
-        {messages.length === 0 ? <div style={{ color: 'var(--muted)' }}>Aucun message pour le moment.</div> : messages.slice().reverse().map(m => (
-          <div key={m.id} className="card" style={{ marginTop: 8 }}><strong style={{ color: 'var(--text)' }}>{m.name}</strong> • {m.contact}<div style={{ color: 'var(--muted)', marginTop: 8 }}>{m.msg}</div></div>
-        ))}
-      </div>
+      {messages.length > 0 && (
+        <div style={{ marginTop: 18 }}>
+          <h3 style={{ color: 'var(--text)' }}>Messages Envoyés (Session)</h3>
+          {messages.slice().reverse().map(m => (
+            <div key={m.id} className="card" style={{ marginTop: 8 }}><strong style={{ color: 'var(--text)' }}>{m.name}</strong> • {m.contact}<div style={{ color: 'var(--muted)', marginTop: 8 }}>{m.msg}</div><div style={{ color: 'var(--accent)', fontSize: '12px', marginTop: 4 }}>✓ Envoyé</div></div>
+          ))}
+        </div>
+      )}
 
       <Modal
         isOpen={showModal}
