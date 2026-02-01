@@ -4,6 +4,25 @@ import './index.css';
 import App from './App';
 import reportWebVitals from './reportWebVitals';
 
+// Suppress AbortError from Supabase internal promises (expected during async cleanup)
+// This prevents the React error overlay from showing these expected errors
+window.addEventListener('unhandledrejection', (event) => {
+  if (event.reason?.name === 'AbortError' ||
+    event.reason?.message?.includes('signal is aborted')) {
+    event.preventDefault();
+    console.log('Suppressed expected AbortError from Supabase');
+  }
+});
+
+window.addEventListener('error', (event) => {
+  if (event.message?.includes('AbortError') ||
+    event.message?.includes('signal is aborted')) {
+    event.preventDefault();
+    console.log('Suppressed expected AbortError from Supabase');
+    return true;
+  }
+});
+
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
   // Note: StrictMode disabled due to causing AbortError with Supabase async calls
