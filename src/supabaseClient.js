@@ -119,11 +119,16 @@ export async function updateOrderStatus(orderId, newStatus) {
             .from('orders')
             .update(updates)
             .eq('id', orderId)
-            .select()
-            .single();
+            .select();
 
         if (error) throw error;
-        return { success: true, order: data };
+
+        // Check if any rows were updated
+        if (!data || data.length === 0) {
+            return { success: false, error: 'Order not found or access denied by RLS policy' };
+        }
+
+        return { success: true, order: data[0] };
     } catch (error) {
         console.error('Error updating order:', error);
         return { success: false, error: error.message };
@@ -472,7 +477,8 @@ export async function createMenuItem(item) {
                 price: item.price,
                 category: item.category,
                 image_url: item.image_url || '',
-                is_available: item.is_available !== false
+                is_available: item.is_available !== false,
+                is_featured: item.is_featured || false
             }])
             .select()
             .single();

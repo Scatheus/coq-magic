@@ -42,13 +42,13 @@ export function AuthProvider({ children }) {
         let isMounted = true;
         console.log('AuthProvider: Initializing...');
 
-        // Failsafe: always set loading to false after 2 seconds max
+        // Failsafe: always set loading to false after 8 seconds max
         const timeout = setTimeout(() => {
             if (isMounted) {
-                console.warn('Auth init timeout (2s) - forcing loading to false');
+                console.warn('Auth init timeout (8s) - forcing loading to false');
                 setLoading(false);
             }
-        }, 2000);
+        }, 8000);
 
         const initAuth = async () => {
             try {

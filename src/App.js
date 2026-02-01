@@ -1039,7 +1039,55 @@ function Home() {
 }
 
 function MenuPreview() {
-  const items = SAMPLE_MENU.slice(0, 6);
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const loadFeatured = async () => {
+      try {
+        // Import dynamically to avoid circular dependency
+        const { getMenuItems } = await import('./supabaseClient');
+        const result = await getMenuItems();
+        if (result.success && result.items.length > 0) {
+          // Filter featured items, or take first 6 if none are featured
+          const featured = result.items.filter(i => i.is_featured);
+          if (featured.length > 0) {
+            setItems(featured.slice(0, 6).map(dbItem => ({
+              id: dbItem.id,
+              title: dbItem.title,
+              desc: dbItem.description || '',
+              price: dbItem.price,
+              img: dbItem.image_url || '/assets/menu/default.jpg',
+              cat: dbItem.category
+            })));
+          } else {
+            // No featured items, show first 6 from database
+            setItems(result.items.slice(0, 6).map(dbItem => ({
+              id: dbItem.id,
+              title: dbItem.title,
+              desc: dbItem.description || '',
+              price: dbItem.price,
+              img: dbItem.image_url || '/assets/menu/default.jpg',
+              cat: dbItem.category
+            })));
+          }
+        } else {
+          // Fallback to hardcoded menu
+          setItems(SAMPLE_MENU.slice(0, 6));
+        }
+      } catch (err) {
+        console.error('Error loading featured menu:', err);
+        setItems(SAMPLE_MENU.slice(0, 6));
+      }
+      setLoading(false);
+    };
+    loadFeatured();
+  }, []);
+
+  if (loading) {
+    return <div className="menu-grid" style={{ marginTop: 18, textAlign: 'center', color: 'var(--muted)' }}>Chargement...</div>;
+  }
+
   return (
     <div className="menu-grid" style={{ marginTop: 18 }}>
       {items.map(it => <ProductCard key={it.id} item={it} />)}
@@ -1088,18 +1136,70 @@ function AddToCartButton({ item, small }) {
 function MenuPage() {
   const [query, setQuery] = useState('');
   const [cat, setCat] = useState('all');
-  const items = useMemo(() => SAMPLE_MENU.filter(i => (cat === 'all' || i.cat === cat) && (i.title.toLowerCase().includes(query.toLowerCase()) || i.desc.toLowerCase().includes(query.toLowerCase()))), [query, cat]);
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const loadMenu = async () => {
+      try {
+        const { getMenuItems } = await import('./supabaseClient');
+        const result = await getMenuItems();
+        console.log("MenuPage: Fetched items from DB:", result);
+        if (result.success && result.items.length > 0) {
+          setItems(result.items.map(dbItem => ({
+            id: dbItem.id,
+            title: dbItem.title,
+            desc: dbItem.description || '',
+            price: dbItem.price,
+            img: dbItem.image_url || '/assets/menu/default.jpg',
+            cat: dbItem.category, // Map DB category to component category
+            is_featured: dbItem.is_featured
+          })));
+        } else {
+          setItems(SAMPLE_MENU); // Fallback
+        }
+      } catch (err) {
+        console.error('Error loading menu:', err);
+        setItems(SAMPLE_MENU);
+      }
+      setLoading(false);
+    };
+    loadMenu();
+  }, []);
+
+  const filteredItems = useMemo(() => items.filter(i => {
+    // Normalize categories: handle singular/plural mismatch (poulet/poulets)
+    const itemCat = i.cat.toLowerCase();
+    const filterCat = cat.toLowerCase();
+
+    // Simple category matching with loose equality for singular/plural
+    const catMatch = filterCat === 'all' ||
+      itemCat === filterCat ||
+      itemCat === filterCat + 's' ||
+      filterCat === itemCat + 's';
+
+    const searchMatch = i.title.toLowerCase().includes(query.toLowerCase()) ||
+      i.desc.toLowerCase().includes(query.toLowerCase());
+
+    return catMatch && searchMatch;
+  }), [query, cat, items]);
 
   const categories = [
     { id: 'all', label: 'Tous les Plats', icon: 'all' },
-    { id: 'poulets', label: 'Poulets Rôtis', icon: 'poulets' },
-    { id: 'coquelets', label: 'Coquelets', icon: 'coquelets' },
-    { id: 'mechouis', label: 'Méchouis', icon: 'mechouis' },
-    { id: 'grillades', label: 'Grillades', icon: 'grillades' },
-    { id: 'salades', label: 'Salades', icon: 'salades' },
+    { id: 'poulet', label: 'Poulets Rôtis', icon: 'poulets' },
+    { id: 'coquelet', label: 'Coquelets', icon: 'coquelets' },
+    { id: 'mechoui', label: 'Méchouis', icon: 'mechouis' },
+    { id: 'grillade', label: 'Grillades', icon: 'grillades' },
+    { id: 'accompagnement', label: 'Accompagnements', icon: 'salades' }, // Mapped salades to accompaniments
+    { id: 'salade', label: 'Salades', icon: 'salades' },
     { id: 'boissons', label: 'Boissons', icon: 'boissons' },
-    { id: 'jus', label: 'Jus Frais', icon: 'jus' }
+    { id: 'jus', label: 'Jus Frais', icon: 'jus' },
+    { id: 'menu', label: 'Menus', icon: 'all' }
   ];
+
+  if (loading) {
+    return <div className="menu-page-container" style={{ paddingTop: 100, textAlign: 'center', color: 'var(--muted)', minHeight: '60vh' }}>Chargement du menu...</div>;
+  }
 
   return (
     <div className="menu-page-container" style={{ paddingTop: 24 }}>
@@ -1168,8 +1268,8 @@ function MenuPage() {
         {/* Results Info */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '28px', padding: '0 8px' }}>
           <div style={{ fontWeight: 700, color: 'var(--text)', fontSize: '15px' }}>
-            <span style={{ background: 'linear-gradient(135deg,var(--accent),var(--accent2))', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text', fontWeight: 900 }}>{items.length}</span>
-            <span style={{ color: 'var(--muted)', marginLeft: '8px' }}>{items.length === 1 ? 'plat' : 'plats'} trouvé(s)</span>
+            <span style={{ background: 'linear-gradient(135deg,var(--accent),var(--accent2))', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text', fontWeight: 900 }}>{filteredItems.length}</span>
+            <span style={{ color: 'var(--muted)', marginLeft: '8px' }}>{filteredItems.length === 1 ? 'plat' : 'plats'} trouvé(s)</span>
           </div>
           {(query || cat !== 'all') && (
             <button
@@ -1183,11 +1283,11 @@ function MenuPage() {
 
         {/* Menu Grid */}
         <div className="menu-grid">
-          {items.map(it => <ProductCard key={it.id} item={it} />)}
+          {filteredItems.map(it => <ProductCard key={it.id} item={it} />)}
         </div>
 
         {/* Empty State */}
-        {items.length === 0 && (
+        {filteredItems.length === 0 && (
           <div style={{ textAlign: 'center', padding: '80px 20px', color: 'var(--muted)' }}>
             <div style={{ marginBottom: '16px', color: 'var(--muted)' }}><IconPlate /></div>
             <h3 style={{ color: 'var(--text)', marginBottom: '8px', fontSize: '24px' }}>Aucun plat trouvé</h3>

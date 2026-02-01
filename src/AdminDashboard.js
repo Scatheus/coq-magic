@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from './AuthContext';
 import {
     getOrders,
     updateOrderStatus,
@@ -21,21 +22,99 @@ import {
 
 // Inject responsive CSS for mobile dashboard
 const DASHBOARD_CSS = `
-.admin-dashboard { padding: 16px; }
+/* Base Dashboard Styles */
+.admin-dashboard { padding: 12px; max-width: 100%; overflow-x: hidden; }
+
+/* Custom Input & Select Styling */
+input[type="number"], input[type="text"], input[type="email"], input[type="password"], textarea, select {
+    appearance: none !important;
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+    background-color: var(--bg) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 8px !important;
+    color: var(--text) !important;
+    font-size: 15px !important;
+    padding: 14px !important;
+    transition: border-color 0.2s, box-shadow 0.2s !important;
+}
+input:focus, select:focus, textarea:focus {
+    outline: none !important;
+    border-color: var(--accent) !important;
+    box-shadow: 0 0 0 3px rgba(220, 20, 20, 0.1) !important;
+}
+select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%23888' viewBox='0 0 16 16'%3E%3Cpath d='M8 11L3 6h10l-5 5z'/%3E%3C/svg%3E") !important;
+    background-repeat: no-repeat !important;
+    background-position: right 12px center !important;
+    padding-right: 36px !important;
+    cursor: pointer !important;
+}
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none !important;
+    margin: 0 !important;
+}
+input[type="number"] { -moz-appearance: textfield !important; }
+
+/* Menu Grid - 3 columns desktop, responsive mobile */
+.menu-grid { grid-template-columns: repeat(3, 1fr) !important; gap: 20px !important; }
+
+/* Order Cards Mobile Fixes */
+.order-card { padding: 12px !important; }
+.order-card-header { flex-wrap: wrap; gap: 8px; }
+.order-card-info { min-width: 0; }
+.order-card-price { font-size: 18px !important; }
+
+/* Mobile First */
 .admin-header { flex-direction: column; gap: 16px; text-align: center; }
-.admin-tabs { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-.admin-stats { grid-template-columns: repeat(2, 1fr) !important; }
-.admin-filters { flex-direction: column; }
+.admin-tabs { overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; scrollbar-width: none; }
+.admin-tabs::-webkit-scrollbar { display: none; }
+.admin-stats { grid-template-columns: 1fr 1fr !important; gap: 12px !important; }
+.admin-filters { flex-direction: column; width: 100%; gap: 8px; }
+.admin-filters button { width: 100%; justify-content: center; font-size: 13px !important; padding: 10px 12px !important; }
+.mobile-card { flex-direction: column; gap: 12px; }
+
+/* Tablet+ */
 @media (min-width: 768px) {
     .admin-dashboard { padding: 40px 20px; }
     .admin-header { flex-direction: row; text-align: left; }
-    .admin-stats { grid-template-columns: repeat(4, 1fr) !important; }
-    .admin-filters { flex-direction: row; }
+    .admin-stats { grid-template-columns: repeat(4, 1fr) !important; gap: 20px !important; }
+    .admin-filters { flex-direction: row; width: auto; }
+    .admin-filters button { width: auto; }
+    .mobile-card { flex-direction: row; }
+    .menu-grid { grid-template-columns: repeat(3, 1fr) !important; }
 }
-@media (max-width: 480px) {
+
+/* Mobile Phone */
+@media (max-width: 600px) {
     .admin-stats { grid-template-columns: 1fr !important; }
-    .order-actions { flex-direction: column; }
-    .order-actions button, .order-actions a { width: 100%; justify-content: center; }
+    .menu-grid { grid-template-columns: 1fr !important; gap: 12px !important; }
+    .order-actions { flex-direction: column; gap: 8px !important; }
+    .order-actions button, .order-actions a { width: 100% !important; justify-content: center; padding: 12px !important; }
+    h2 { font-size: 22px !important; }
+    .modal-content { width: 95% !important; padding: 16px !important; max-height: 85vh !important; overflow-y: auto !important; }
+    .rec-modal-item { padding: 14px !important; }
+}
+
+/* Recommendation Modal Styling */
+.rec-modal-overlay {
+    backdrop-filter: blur(8px) !important;
+    background: rgba(0, 0, 0, 0.85) !important;
+}
+.rec-modal-content {
+    background: linear-gradient(145deg, var(--card), var(--bg)) !important;
+    border: 2px solid var(--accent) !important;
+    box-shadow: 0 25px 80px rgba(220, 20, 20, 0.3) !important;
+}
+.rec-modal-item {
+    transition: all 0.2s ease !important;
+    border: 1px solid var(--border) !important;
+}
+.rec-modal-item:hover {
+    background: rgba(220, 20, 20, 0.1) !important;
+    border-color: var(--accent) !important;
+    transform: translateX(4px) !important;
 }
 `;
 
@@ -58,6 +137,7 @@ const IconClock = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="no
 const IconUsers = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>;
 const IconMenu = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="18" x2="21" y2="18" /></svg>;
 const IconOrder = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /><polyline points="10 9 9 9 8 9" /></svg>;
+const IconStar = ({ filled }) => <svg width="18" height="18" viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>;
 const IconPlus = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>;
 const IconEdit = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" /></svg>;
 const IconTrash = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>;
@@ -214,12 +294,12 @@ function OrderCard({ order, onStatusChange, onBlacklist, onShowConfirm }) {
     };
 
     return (
-        <div style={{
+        <div className="order-card" style={{
             background: 'var(--card)', border: `2px solid ${order.status === 'pending' ? statusConfig.color : 'var(--border)'}`,
             borderRadius: 16, overflow: 'hidden', transition: 'all 0.3s'
         }}>
             {/* Header */}
-            <div style={{ padding: 16, cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}
+            <div className="mobile-card" style={{ padding: 16, cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}
                 onClick={() => setIsExpanded(!isExpanded)}>
                 <div style={{ flex: 1 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
@@ -262,9 +342,9 @@ function OrderCard({ order, onStatusChange, onBlacklist, onShowConfirm }) {
                     </div>
 
                     {/* Actions */}
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <div className="order-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                         {statusConfig.next && (
-                            <button onClick={handleAdvanceStatus} style={{
+                            <button type="button" onClick={handleAdvanceStatus} style={{
                                 flex: 1, minWidth: 120, padding: '12px 16px', background: statusConfig.color,
                                 color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer',
                                 display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
@@ -280,7 +360,7 @@ function OrderCard({ order, onStatusChange, onBlacklist, onShowConfirm }) {
                         )}
 
                         {order.status !== 'cancelled' && order.status !== 'delivered' && (
-                            <button onClick={handleCancel} style={{
+                            <button type="button" onClick={handleCancel} style={{
                                 padding: '12px 16px', background: 'rgba(239, 68, 68, 0.1)',
                                 border: '1px solid rgba(239, 68, 68, 0.3)', color: '#ef4444',
                                 borderRadius: 8, cursor: 'pointer', display: 'flex',
@@ -290,7 +370,7 @@ function OrderCard({ order, onStatusChange, onBlacklist, onShowConfirm }) {
                             </button>
                         )}
 
-                        <button onClick={handleBlacklist} title="Bloquer ce client" style={{
+                        <button type="button" onClick={handleBlacklist} title="Bloquer ce client" style={{
                             padding: '12px 16px', background: 'transparent', border: '1px solid var(--border)',
                             color: 'var(--muted)', borderRadius: 8, cursor: 'pointer'
                         }}>
@@ -404,7 +484,8 @@ function MenuTab({ onShowConfirm }) {
     const [loading, setLoading] = useState(true);
     const [showForm, setShowForm] = useState(false);
     const [editItem, setEditItem] = useState(null);
-    const [form, setForm] = useState({ title: '', description: '', price: '', category: '', image_url: '' });
+    const [form, setForm] = useState({ title: '', description: '', price: '', category: '', image_url: '', is_featured: false });
+    const [recModal, setRecModal] = useState({ show: false, pendingItem: null });
 
     useEffect(() => {
         loadMenu();
@@ -425,7 +506,8 @@ function MenuTab({ onShowConfirm }) {
             description: form.description,
             price: parseFloat(form.price),
             category: form.category,
-            image_url: form.image_url
+            image_url: form.image_url,
+            is_featured: form.is_featured
         };
 
         let result;
@@ -438,7 +520,7 @@ function MenuTab({ onShowConfirm }) {
         if (result.success) {
             setShowForm(false);
             setEditItem(null);
-            setForm({ title: '', description: '', price: '', category: '', image_url: '' });
+            setForm({ title: '', description: '', price: '', category: '', image_url: '', is_featured: false });
             loadMenu();
         }
     };
@@ -450,7 +532,8 @@ function MenuTab({ onShowConfirm }) {
             description: item.description || '',
             price: item.price.toString(),
             category: item.category,
-            image_url: item.image_url || ''
+            image_url: item.image_url || '',
+            is_featured: item.is_featured || false
         });
         setShowForm(true);
     };
@@ -467,6 +550,34 @@ function MenuTab({ onShowConfirm }) {
         });
     };
 
+    const handleToggleFeatured = async (item) => {
+        if (item.is_featured) {
+            // Unfeature is always allowed
+            const result = await updateMenuItem(item.id, { is_featured: false });
+            if (result.success) loadMenu();
+        } else {
+            // Feature check limit
+            const featured = items.filter(i => i.is_featured);
+            if (featured.length >= 6) {
+                setRecModal({ show: true, pendingItem: item });
+            } else {
+                const result = await updateMenuItem(item.id, { is_featured: true });
+                if (result.success) loadMenu();
+            }
+        }
+    };
+
+    const handleReplaceRec = async (itemToRemove) => {
+        // Remove old
+        await updateMenuItem(itemToRemove.id, { is_featured: false });
+        // Add new if pending
+        if (recModal.pendingItem) {
+            await updateMenuItem(recModal.pendingItem.id, { is_featured: true });
+        }
+        setRecModal({ show: false, pendingItem: null });
+        loadMenu();
+    };
+
     if (loading) {
         return <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>Chargement du menu...</div>;
     }
@@ -476,7 +587,7 @@ function MenuTab({ onShowConfirm }) {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
                 <h3 style={{ color: 'var(--text)', margin: 0 }}>Menu ({items.length} articles)</h3>
                 <div style={{ display: 'flex', gap: 12 }}>
-                    <button onClick={() => { setEditItem(null); setForm({ title: '', description: '', price: '', category: '', image_url: '' }); setShowForm(true); }}
+                    <button onClick={() => { setEditItem(null); setForm({ title: '', description: '', price: '', category: '', image_url: '', is_featured: false }); setShowForm(true); }}
                         className="btn" style={{ background: 'var(--accent)', color: 'white', display: 'flex', alignItems: 'center', gap: 8 }}>
                         <IconPlus /> Ajouter
                     </button>
@@ -514,14 +625,35 @@ function MenuTab({ onShowConfirm }) {
                                 style={{ padding: 14, background: 'var(--bg)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 15 }}>
                                 <option value="">Catégorie *</option>
                                 <option value="poulet">Poulet</option>
+                                <option value="coquelet">Coquelet</option>
+                                <option value="mechoui">Méchoui</option>
+                                <option value="grillade">Grillade</option>
                                 <option value="accompagnements">Accompagnements</option>
+                                <option value="salade">Salade</option>
                                 <option value="boissons">Boissons</option>
+                                <option value="jus">Jus Frais</option>
                                 <option value="desserts">Desserts</option>
                                 <option value="menus">Menus</option>
                             </select>
                             <input placeholder="URL de l'image" value={form.image_url}
                                 onChange={e => setForm({ ...form, image_url: e.target.value })}
                                 style={{ padding: 14, background: 'var(--bg)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 15 }} />
+
+                            {/* Featured Toggle */}
+                            <label style={{
+                                display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer',
+                                padding: '12px 16px', background: form.is_featured ? 'rgba(220,20,20,0.15)' : 'var(--bg)',
+                                border: form.is_featured ? '2px solid var(--accent)' : '1px solid var(--border)',
+                                borderRadius: 8, transition: 'all 0.2s'
+                            }}>
+                                <input type="checkbox" checked={form.is_featured}
+                                    onChange={e => setForm({ ...form, is_featured: e.target.checked })}
+                                    style={{ width: 18, height: 18, accentColor: 'var(--accent)' }} />
+                                <span style={{ color: form.is_featured ? 'var(--accent)' : 'var(--text)', fontWeight: form.is_featured ? 600 : 400 }}>
+                                    ⭐ Recommandé (affiché sur la page d'accueil)
+                                </span>
+                            </label>
+
                             <div style={{ display: 'flex', gap: 12, marginTop: 8 }}>
                                 <button onClick={handleSubmit} style={{
                                     flex: 1, padding: 14, background: 'var(--accent)', color: 'white',
@@ -543,7 +675,7 @@ function MenuTab({ onShowConfirm }) {
                     Aucun article dans le menu. Cliquez sur "Ajouter" pour commencer.
                 </div>
             ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 20 }} className="menu-grid">
                     {items.map(item => (
                         <div key={item.id} style={{
                             background: 'var(--card)', border: '1px solid var(--border)',
@@ -564,11 +696,20 @@ function MenuTab({ onShowConfirm }) {
                                         borderRadius: 20, fontSize: 11, color: 'var(--muted)', textTransform: 'capitalize'
                                     }}>{item.category}</span>
                                     <div style={{ display: 'flex', gap: 8 }}>
-                                        <button onClick={() => handleEdit(item)} style={{
+                                        <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleToggleFeatured(item); }} style={{
+                                            padding: 8, background: item.is_featured ? 'rgba(220, 20, 20, 0.15)' : 'transparent',
+                                            border: `2px solid ${item.is_featured ? 'var(--accent)' : 'var(--border)'}`,
+                                            color: item.is_featured ? 'var(--accent)' : 'var(--muted)',
+                                            borderRadius: 8, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                            transition: 'all 0.2s ease'
+                                        }} title={item.is_featured ? "Retirer des recommandations" : "Ajouter aux recommandations"}>
+                                            <IconStar filled={item.is_featured} />
+                                        </button>
+                                        <button type="button" onClick={(e) => { e.preventDefault(); handleEdit(item); }} style={{
                                             padding: 8, background: 'transparent', border: '1px solid var(--border)',
                                             color: 'var(--text)', borderRadius: 6, cursor: 'pointer'
                                         }}><IconEdit /></button>
-                                        <button onClick={() => handleDelete(item)} style={{
+                                        <button type="button" onClick={(e) => { e.preventDefault(); handleDelete(item); }} style={{
                                             padding: 8, background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)',
                                             color: '#ef4444', borderRadius: 6, cursor: 'pointer'
                                         }}><IconTrash /></button>
@@ -577,6 +718,87 @@ function MenuTab({ onShowConfirm }) {
                             </div>
                         </div>
                     ))}
+                </div>
+            )}
+
+            {/* Recommendations Limit Modal */}
+            {recModal.show && (
+                <div className="rec-modal-overlay" style={{
+                    position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+                    background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    zIndex: 10001, padding: 20
+                }} onClick={() => setRecModal({ show: false, pendingItem: null })}>
+                    <div className="rec-modal-content modal-content" style={{
+                        background: 'linear-gradient(145deg, var(--card), var(--bg))',
+                        borderRadius: 20, padding: 28, maxWidth: 420, width: '100%',
+                        border: '2px solid var(--accent)', boxShadow: '0 25px 80px rgba(220, 20, 20, 0.25)'
+                    }} onClick={e => e.stopPropagation()}>
+
+                        {/* Header with Icon */}
+                        <div style={{ textAlign: 'center', marginBottom: 24 }}>
+                            <div style={{
+                                width: 60, height: 60, background: 'rgba(220, 20, 20, 0.15)',
+                                borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                margin: '0 auto 16px', border: '2px solid var(--accent)'
+                            }}>
+                                <span style={{ fontSize: 28 }}>⭐</span>
+                            </div>
+                            <h3 style={{ color: 'var(--text)', margin: '0 0 8px', fontSize: 20, fontWeight: 700 }}>
+                                Limite Atteinte
+                            </h3>
+                            <p style={{ color: 'var(--muted)', margin: 0, fontSize: 14, lineHeight: 1.5 }}>
+                                Maximum <strong style={{ color: 'var(--accent)' }}>6 recommandations</strong> autorisées
+                            </p>
+                        </div>
+
+                        {/* Info Box */}
+                        <div style={{
+                            background: 'rgba(220, 20, 20, 0.08)', border: '1px solid rgba(220, 20, 20, 0.2)',
+                            borderRadius: 12, padding: 14, marginBottom: 20, textAlign: 'center'
+                        }}>
+                            <p style={{ color: 'var(--text)', margin: 0, fontSize: 14 }}>
+                                Pour ajouter <strong style={{ color: 'var(--accent)' }}>{recModal.pendingItem?.title}</strong>,
+                                <br />cliquez sur un plat ci-dessous pour le remplacer
+                            </p>
+                        </div>
+
+                        {/* Featured Items List */}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: '35vh', overflowY: 'auto', marginBottom: 20 }}>
+                            {items.filter(i => i.is_featured).map(feat => (
+                                <div key={feat.id} className="rec-modal-item" onClick={() => handleReplaceRec(feat)} style={{
+                                    padding: 14, border: '1px solid var(--border)', borderRadius: 12,
+                                    cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                    background: 'var(--bg)', transition: 'all 0.2s ease'
+                                }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                                        <div style={{
+                                            width: 40, height: 40, borderRadius: 8,
+                                            background: feat.image_url ? `url(${feat.image_url}) center/cover` : 'var(--border)',
+                                            flexShrink: 0
+                                        }} />
+                                        <div>
+                                            <div style={{ fontWeight: 600, color: 'var(--text)', fontSize: 14 }}>{feat.title}</div>
+                                            <div style={{ color: 'var(--muted)', fontSize: 12 }}>{feat.price} DH</div>
+                                        </div>
+                                    </div>
+                                    <div style={{
+                                        background: 'rgba(239, 68, 68, 0.1)', color: '#ef4444',
+                                        padding: '6px 10px', borderRadius: 6, fontSize: 11, fontWeight: 600
+                                    }}>
+                                        Remplacer
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+
+                        {/* Cancel Button */}
+                        <button onClick={() => setRecModal({ show: false, pendingItem: null })} style={{
+                            width: '100%', padding: 14, background: 'transparent',
+                            border: '1px solid var(--border)', borderRadius: 10, color: 'var(--muted)',
+                            cursor: 'pointer', fontSize: 14, fontWeight: 500, transition: 'all 0.2s'
+                        }}>Annuler</button>
+                    </div>
                 </div>
             )}
         </div>
@@ -604,6 +826,17 @@ function StatsCard({ title, value, color, icon }) {
 
 // ============== MAIN DASHBOARD ==============
 export default function AdminDashboard() {
+    const { profile } = useAuth();
+    const userRole = profile?.role || 'equipier';
+
+    console.log('AdminDashboard: Profile:', profile);
+    console.log('AdminDashboard: UserRole:', userRole);
+
+    const canManageMenu = ['admin', 'manager'].includes(userRole);
+    const canManageUsers = ['admin'].includes(userRole);
+
+    console.log('AdminDashboard: Permissions:', { canManageMenu, canManageUsers });
+
     const [activeTab, setActiveTab] = useState('orders');
     const [orders, setOrders] = useState([]);
     const [filter, setFilter] = useState('all');
@@ -688,9 +921,17 @@ export default function AdminDashboard() {
             {/* Header */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 32, flexWrap: 'wrap', gap: 16 }}>
                 <div>
-                    <h2 style={{ color: 'var(--text)', marginBottom: 8 }}>
-                        <span>Tableau de</span> <span style={{ color: 'var(--accent)' }}>Bord</span>
-                    </h2>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
+                        <h2 style={{ color: 'var(--text)', margin: 0 }}>
+                            <span>Tableau de</span> <span style={{ color: 'var(--accent)' }}>Bord</span>
+                        </h2>
+                        <span style={{
+                            background: ROLE_CONFIG[userRole]?.color || '#6b7280',
+                            color: '#fff', padding: '4px 10px', borderRadius: 20, fontSize: 11, fontWeight: 600
+                        }}>
+                            {ROLE_CONFIG[userRole]?.label || userRole}
+                        </span>
+                    </div>
                     <p style={{ color: 'var(--muted)', fontSize: 14 }}>Gestion complète de votre restaurant</p>
                 </div>
                 <Link to="/" className="btn" style={{ textDecoration: 'none' }}>Retour au Site</Link>
@@ -699,10 +940,10 @@ export default function AdminDashboard() {
             {/* Tabs */}
             <div style={{ display: 'flex', gap: 8, marginBottom: 24, overflowX: 'auto', paddingBottom: 8 }}>
                 {[
-                    { id: 'orders', label: 'Commandes', icon: <IconOrder /> },
-                    { id: 'users', label: 'Utilisateurs', icon: <IconUsers /> },
-                    { id: 'menu', label: 'Menu', icon: <IconMenu /> }
-                ].map(tab => (
+                    { id: 'orders', label: 'Commandes', icon: <IconOrder />, show: true },
+                    { id: 'users', label: 'Utilisateurs', icon: <IconUsers />, show: canManageUsers },
+                    { id: 'menu', label: 'Menu', icon: <IconMenu />, show: canManageMenu }
+                ].filter(t => t.show).map(tab => (
                     <button key={tab.id} onClick={() => setActiveTab(tab.id)} style={{
                         padding: '12px 20px', background: activeTab === tab.id ? 'var(--accent)' : 'var(--card)',
                         color: activeTab === tab.id ? '#fff' : 'var(--text)', border: '1px solid var(--border)',
@@ -765,10 +1006,10 @@ export default function AdminDashboard() {
             )}
 
             {/* Users Tab */}
-            {activeTab === 'users' && <UsersTab onShowConfirm={showConfirm} />}
+            {activeTab === 'users' && canManageUsers && <UsersTab onShowConfirm={showConfirm} />}
 
             {/* Menu Tab */}
-            {activeTab === 'menu' && <MenuTab onShowConfirm={showConfirm} />}
+            {activeTab === 'menu' && canManageMenu && <MenuTab onShowConfirm={showConfirm} />}
         </div>
     );
 }
