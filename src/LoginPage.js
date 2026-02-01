@@ -136,7 +136,7 @@ export default function LoginPage() {
         <div className="login-page">
             <div className="login-card">
                 <div className="login-logo">
-                    <img src="/logo.png" alt="Coq Magic" onError={(e) => { e.target.style.display = 'none'; }} />
+                    <img src="/coqlogo-Photoroom.png" alt="Coq Magic" onError={(e) => { e.target.style.display = 'none'; }} />
                     <h1>Coq Magic</h1>
                     <p>Connectez-vous à votre compte</p>
                 </div>

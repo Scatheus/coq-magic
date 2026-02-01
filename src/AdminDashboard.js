@@ -913,9 +913,15 @@ function ReservationsTab({ onShowConfirm }) {
 
     const loadReservations = useCallback(async () => {
         setLoading(true);
-        const result = await getReservations();
-        setReservations(result.reservations || []);
-        setLoading(false);
+        try {
+            const result = await getReservations();
+            setReservations(result?.reservations ?? []);
+        } catch (e) {
+            console.warn('ReservationsTab load:', e?.message || e);
+            setReservations([]);
+        } finally {
+            setLoading(false);
+        }
     }, []);
 
     useEffect(() => {
@@ -1013,9 +1019,15 @@ function MessagesTab({ onShowConfirm }) {
 
     const loadMessages = useCallback(async () => {
         setLoading(true);
-        const result = await getContactMessages();
-        setMessages(result.messages || []);
-        setLoading(false);
+        try {
+            const result = await getContactMessages();
+            setMessages(result?.messages ?? []);
+        } catch (e) {
+            console.warn('MessagesTab load:', e?.message || e);
+            setMessages([]);
+        } finally {
+            setLoading(false);
+        }
     }, []);
 
     useEffect(() => {
@@ -1111,14 +1123,36 @@ export default function AdminDashboard() {
     const [isLoading, setIsLoading] = useState(true);
     const [confirmModal, setConfirmModal] = useState({ show: false, title: '', message: '', onConfirm: null, danger: false });
 
-    // Load orders
+    // Load orders: timeout + one retry when Supabase is slow (e.g. cold start); try/finally so we never stay stuck
     const loadOrders = useCallback(async () => {
         setIsLoading(true);
-        if (isSupabaseConfigured()) {
-            const result = await getOrders();
-            if (result.success) setOrders(result.orders);
+        try {
+            if (isSupabaseConfigured()) {
+                const ORDER_LOAD_TIMEOUT_MS = 25000;
+                let result;
+                try {
+                    result = await Promise.race([
+                        getOrders(),
+                        new Promise((_, reject) =>
+                            setTimeout(() => reject(new Error('Orders load timeout')), ORDER_LOAD_TIMEOUT_MS)
+                        )
+                    ]);
+                } catch (timeoutErr) {
+                    // One retry after 2s (Supabase may be waking up)
+                    console.warn('AdminDashboard loadOrders: timeout, retrying in 2s...');
+                    await new Promise(r => setTimeout(r, 2000));
+                    result = await getOrders();
+                }
+                if (result?.success) setOrders(result.orders ?? []);
+            } else {
+                setOrders([]);
+            }
+        } catch (e) {
+            console.warn('AdminDashboard loadOrders:', e?.message || e);
+            setOrders([]);
+        } finally {
+            setIsLoading(false);
         }
-        setIsLoading(false);
     }, []);
 
     useEffect(() => {

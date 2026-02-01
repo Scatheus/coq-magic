@@ -114,10 +114,12 @@ export function OrderProvider({ children }) {
         setCart([]);
     }, []);
 
-    // Calculate totals - FREE DELIVERY
+    // Calculate totals - 10% tax (consistent with Cart), FREE DELIVERY
+    const TAX_RATE = 0.1;
     const subtotal = cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
+    const tax = Math.round(subtotal * TAX_RATE);
     const deliveryFee = 0; // Free delivery
-    const total = subtotal + deliveryFee;
+    const total = subtotal + tax + deliveryFee;
     const cartCount = cart.reduce((sum, item) => sum + item.qty, 0);
 
     // Minimum order validation (kept low)
@@ -250,6 +252,7 @@ export function OrderProvider({ children }) {
                     qty: item.qty
                 })),
                 subtotal: subtotal,
+                tax: tax,
                 deliveryFee: deliveryFee,
                 total: total,
                 paymentMethod: 'COD',
@@ -312,7 +315,7 @@ export function OrderProvider({ children }) {
             setIsLoading(false);
             return null;
         }
-    }, [cart, customer, phoneNumber, selectedCity, deliveryAddress, orderNotes, subtotal, total, meetsMinimum, minOrder, clearCart]);
+    }, [cart, customer, phoneNumber, selectedCity, deliveryAddress, orderNotes, subtotal, tax, total, meetsMinimum, minOrder, clearCart]);
 
     // Reset checkout
     const resetCheckout = useCallback(() => {

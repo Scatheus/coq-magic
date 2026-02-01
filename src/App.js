@@ -28,7 +28,7 @@ Design notes: CSS is injected from JS so no extra files are needed. Replace asse
 */
 
 import React, { useEffect, useState, useMemo } from 'react';
-import { BrowserRouter as Router, Routes, Route, Link, useNavigate, useParams } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Link, useNavigate, useParams, useLocation } from 'react-router-dom';
 import { OrderProvider, useOrder } from './OrderContext';
 import { AuthProvider, useAuth } from './AuthContext';
 import CheckoutPage from './CheckoutPage';
@@ -1632,11 +1632,34 @@ function UnauthorizedPage() {
   );
 }
 
+// ---------- Document title for SEO / browser tab ----------
+const TITLE_MAP = {
+  '/': 'Coq Magic - Restaurant & Livraison',
+  '/menu': 'Menu - Coq Magic',
+  '/cart': 'Panier - Coq Magic',
+  '/checkout': 'Commander - Coq Magic',
+  '/reserve': 'Réservation - Coq Magic',
+  '/contact': 'Contact - Coq Magic',
+  '/account': 'Mon Compte - Coq Magic',
+  '/login': 'Connexion - Coq Magic',
+  '/signup': 'Inscription - Coq Magic',
+  '/admin': 'Tableau de bord - Coq Magic'
+};
+function DocumentTitle() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const base = TITLE_MAP[pathname] || 'Coq Magic - Restaurant & Livraison';
+    document.title = base;
+  }, [pathname]);
+  return null;
+}
+
 // ---------- Main App ----------
 export default function App() {
   return (
     <PasswordGate>
       <Router>
+        <DocumentTitle />
         <AuthProvider>
           <OrderProvider>
             <div className="app">

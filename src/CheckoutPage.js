@@ -28,7 +28,10 @@ export default function CheckoutPage() {
     const navigate = useNavigate();
     const {
         cart,
+        subtotal,
+        tax,
         total,
+        deliveryFee,
         minOrder,
         meetsMinimum,
         selectedCity,
@@ -341,7 +344,21 @@ export default function CheckoutPage() {
                                 </div>
                             ))}
                             <div style={{ height: 1, background: 'var(--border)', margin: '16px 0' }}></div>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 18 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: 14, color: 'var(--muted)' }}>
+                                <span>Sous-total</span>
+                                <span>{subtotal} DH</span>
+                            </div>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: 14, color: 'var(--muted)' }}>
+                                <span>Taxes (10%)</span>
+                                <span>{tax} DH</span>
+                            </div>
+                            {deliveryFee > 0 && (
+                                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: 14, color: 'var(--muted)' }}>
+                                    <span>Livraison</span>
+                                    <span>{deliveryFee} DH</span>
+                                </div>
+                            )}
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 18, marginTop: 12 }}>
                                 <span style={{ color: 'var(--text)', fontWeight: 700 }}>Total</span>
                                 <span style={{ color: 'var(--accent)', fontWeight: 900 }}>{total} DH</span>
                             </div>

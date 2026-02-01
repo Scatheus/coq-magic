@@ -83,82 +83,101 @@ export function AuthProvider({ children }) {
                     return;
                 }
 
-                // STEP 3: Get session from Supabase
-                const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-
-                if (sessionError) {
-                    console.error('Session error:', sessionError);
-                    setLoading(false);
-                    return;
+                // STEP 3: Get session with short timeout so we don't block UI when Supabase is slow (e.g. project paused/cold start)
+                const GET_SESSION_TIMEOUT_MS = 4000;
+                const sessionPromise = supabase.auth.getSession();
+                let session = null;
+                let sessionError = null;
+                let getSessionTimedOut = false;
+                try {
+                    const result = await Promise.race([
+                        sessionPromise.then(({ data, error }) => ({ session: data?.session, error })),
+                        new Promise((_, reject) =>
+                            setTimeout(() => reject(new Error('getSession timeout')), GET_SESSION_TIMEOUT_MS)
+                        )
+                    ]);
+                    session = result.session;
+                    sessionError = result.error;
+                } catch (raceErr) {
+                    getSessionTimedOut = (raceErr?.message === 'getSession timeout');
+                    if (getSessionTimedOut) {
+                        console.warn('Auth: getSession slow, using cached profile for fast UI');
+                    }
                 }
 
                 if (!isMounted) return;
 
                 if (session?.user) {
                     setUser(session.user);
-
-                    // Restore profile from localStorage immediately so we never show user without profile (avoids Accès Refusé on refresh)
                     const savedProfileRaw = localStorage.getItem('coq_profile');
                     if (savedProfileRaw && isMounted) {
                         try {
                             const parsed = JSON.parse(savedProfileRaw);
-                            if (parsed?.role && parsed?.email === session.user.email) {
-                                setProfile(parsed);
-                            }
+                            if (parsed?.role && parsed?.email === session.user.email) setProfile(parsed);
                         } catch (e) { /* ignore */ }
                     }
-
-                    // STEP 4: Fetch fresh profile from database (will update profile when done)
-                    try {
-                        console.log('InitAuth: Fetching profile for:', session.user.email, session.user.id);
-
-                        let { data: profileData, error: profileError } = await supabase
-                            .from('user_profiles')
-                            .select('*')
-                            .eq('id', session.user.id)
-                            .maybeSingle();
-
-                        if (profileError) console.error('InitAuth: Profile fetch by ID error:', profileError);
-                        if (profileData) console.log('InitAuth: Profile found by ID:', profileData);
-
-                        if (profileError || !profileData) {
-                            console.log('InitAuth: Profile not found by ID, trying email...');
-                            const byEmail = await supabase
+                    if (isMounted) {
+                        setLoading(false);
+                        if (timeoutId) clearTimeout(timeoutId);
+                    }
+                    (async () => {
+                        try {
+                            let { data: profileData } = await supabase
                                 .from('user_profiles')
                                 .select('*')
-                                .eq('email', session.user.email)
+                                .eq('id', session.user.id)
                                 .maybeSingle();
-
-                            if (byEmail.error) console.error('InitAuth: Profile fetch by Email error:', byEmail.error);
-                            if (byEmail.data) {
-                                console.log('InitAuth: Profile found by Email:', byEmail.data);
-                                profileData = byEmail.data;
+                            if (!profileData) {
+                                const byEmail = await supabase
+                                    .from('user_profiles')
+                                    .select('*')
+                                    .eq('email', session.user.email)
+                                    .maybeSingle();
+                                if (byEmail.data) profileData = byEmail.data;
                             }
-                        }
-
-                        if (isMounted) {
-                            const roleFromJwt = getRoleFromUser(session.user);
-                            const effectiveRole = roleFromJwt || profileData?.role || 'client';
-                            const finalProfile = { ...profileData, role: effectiveRole, email: session.user.email };
-                            console.log('InitAuth: Setting final profile:', finalProfile);
-                            setProfile(finalProfile);
-
-                            // Save profile to localStorage for fast restore on refresh
-                            localStorage.setItem('coq_profile', JSON.stringify(finalProfile));
-                        }
-                    } catch (profileErr) {
-                        console.error('InitAuth: CRITICAL PROFILE ERROR:', profileErr);
-                        if (isMounted) {
-                            // Fall back to saved profile if available, otherwise default to client
-                            const fallbackProfile = { role: 'client', email: session.user.email };
-                            setProfile(fallbackProfile);
-                        }
-                    }
-                } else {
-                    // No session - clear state and saved profile
+                            if (isMounted) {
+                                const effectiveRole = getRoleFromUser(session.user) || profileData?.role || 'client';
+                                const finalProfile = { ...(profileData || {}), role: effectiveRole, email: session.user.email };
+                                setProfile(finalProfile);
+                                localStorage.setItem('coq_profile', JSON.stringify(finalProfile));
+                            }
+                        } catch (e) { /* ignore */ }
+                    })();
+                } else if (sessionError) {
                     setUser(null);
                     setProfile(null);
                     localStorage.removeItem('coq_profile');
+                    if (isMounted) { setLoading(false); if (timeoutId) clearTimeout(timeoutId); }
+                } else if (getSessionTimedOut) {
+                    // getSession() was slow - show UI from cache; when it resolves we'll update
+                    const savedProfileRaw = localStorage.getItem('coq_profile');
+                    const parsed = savedProfileRaw ? (() => { try { return JSON.parse(savedProfileRaw); } catch (e) { return null; } })() : null;
+                    if (parsed?.role && parsed?.email && isMounted) {
+                        setUser({ id: parsed.id, email: parsed.email });
+                        setProfile(parsed);
+                        setLoading(false);
+                        if (timeoutId) clearTimeout(timeoutId);
+                        sessionPromise.then(({ data }) => {
+                            if (!isMounted) return;
+                            if (data?.session?.user) {
+                                setUser(data.session.user);
+                                setProfile(prev => prev ? { ...prev, email: data.session.user.email } : prev);
+                            } else {
+                                setUser(null);
+                                setProfile(null);
+                                localStorage.removeItem('coq_profile');
+                            }
+                        }).catch(() => {});
+                    } else {
+                        setUser(null);
+                        setProfile(null);
+                        if (isMounted) { setLoading(false); if (timeoutId) clearTimeout(timeoutId); }
+                    }
+                } else {
+                    setUser(null);
+                    setProfile(null);
+                    localStorage.removeItem('coq_profile');
+                    if (isMounted) { setLoading(false); if (timeoutId) clearTimeout(timeoutId); }
                 }
             } catch (err) {
                 // Suppress AbortError - this happens during React StrictMode double-mounting

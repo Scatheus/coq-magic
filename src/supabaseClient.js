@@ -57,6 +57,7 @@ export async function createOrder(orderData) {
                 items: orderData.items,
                 subtotal: orderData.subtotal,
                 delivery_fee: orderData.deliveryFee || 0,
+                tax: orderData.tax ?? Math.round(orderData.subtotal * 0.1),
                 total: orderData.total,
                 payment_method: orderData.paymentMethod || 'COD',
                 notes: orderData.notes || '',
