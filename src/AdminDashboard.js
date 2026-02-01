@@ -25,8 +25,11 @@ const DASHBOARD_CSS = `
 /* Base Dashboard Styles */
 .admin-dashboard { padding: 12px; max-width: 100%; overflow-x: hidden; }
 
-/* Custom Input & Select Styling */
-input[type="number"], input[type="text"], input[type="email"], input[type="password"], textarea, select {
+/* Custom Input & Select Styling - SCOPED TO DASHBOARD ONLY */
+.admin-dashboard input[type="number"],
+.admin-dashboard input[type="text"],
+.admin-dashboard textarea,
+.admin-dashboard select {
     appearance: none !important;
     -webkit-appearance: none !important;
     -moz-appearance: none !important;
@@ -38,63 +41,64 @@ input[type="number"], input[type="text"], input[type="email"], input[type="passw
     padding: 14px !important;
     transition: border-color 0.2s, box-shadow 0.2s !important;
 }
-input:focus, select:focus, textarea:focus {
+.admin-dashboard input:focus,
+.admin-dashboard select:focus,
+.admin-dashboard textarea:focus {
     outline: none !important;
     border-color: var(--accent) !important;
     box-shadow: 0 0 0 3px rgba(220, 20, 20, 0.1) !important;
 }
-select {
+.admin-dashboard select {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%23888' viewBox='0 0 16 16'%3E%3Cpath d='M8 11L3 6h10l-5 5z'/%3E%3C/svg%3E") !important;
     background-repeat: no-repeat !important;
     background-position: right 12px center !important;
     padding-right: 36px !important;
     cursor: pointer !important;
 }
-input[type="number"]::-webkit-inner-spin-button,
-input[type="number"]::-webkit-outer-spin-button {
+.admin-dashboard input[type="number"]::-webkit-inner-spin-button,
+.admin-dashboard input[type="number"]::-webkit-outer-spin-button {
     -webkit-appearance: none !important;
     margin: 0 !important;
 }
-input[type="number"] { -moz-appearance: textfield !important; }
+.admin-dashboard input[type="number"] { -moz-appearance: textfield !important; }
 
-/* Menu Grid - 3 columns desktop, responsive mobile */
-.menu-grid { grid-template-columns: repeat(3, 1fr) !important; gap: 20px !important; }
+/* Menu Grid - 3 columns desktop, 2 columns mobile - SCOPED TO DASHBOARD */
+.admin-dashboard .menu-grid { grid-template-columns: repeat(3, 1fr) !important; gap: 20px !important; }
 
-/* Order Cards Mobile Fixes */
-.order-card { padding: 12px !important; }
-.order-card-header { flex-wrap: wrap; gap: 8px; }
-.order-card-info { min-width: 0; }
-.order-card-price { font-size: 18px !important; }
+/* Order Cards */
+.admin-dashboard .order-card { margin-bottom: 12px; }
 
-/* Mobile First */
-.admin-header { flex-direction: column; gap: 16px; text-align: center; }
-.admin-tabs { overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; scrollbar-width: none; }
-.admin-tabs::-webkit-scrollbar { display: none; }
-.admin-stats { grid-template-columns: 1fr 1fr !important; gap: 12px !important; }
-.admin-filters { flex-direction: column; width: 100%; gap: 8px; }
-.admin-filters button { width: 100%; justify-content: center; font-size: 13px !important; padding: 10px 12px !important; }
-.mobile-card { flex-direction: column; gap: 12px; }
+/* Mobile First - Dashboard Layout */
+.admin-dashboard .admin-header { flex-direction: column; gap: 16px; text-align: center; }
+.admin-dashboard .admin-tabs { overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; scrollbar-width: none; display: flex; gap: 8px; }
+.admin-dashboard .admin-tabs::-webkit-scrollbar { display: none; }
+.admin-dashboard .admin-stats { grid-template-columns: 1fr 1fr !important; gap: 12px !important; }
+.admin-dashboard .admin-filters { flex-direction: column; width: 100%; gap: 8px; }
+.admin-dashboard .admin-filters button { width: 100%; justify-content: center; font-size: 13px !important; padding: 10px 12px !important; }
+.admin-dashboard .mobile-card { flex-direction: column; gap: 12px; }
 
-/* Tablet+ */
+/* Tablet+ (768px and up) */
 @media (min-width: 768px) {
     .admin-dashboard { padding: 40px 20px; }
-    .admin-header { flex-direction: row; text-align: left; }
-    .admin-stats { grid-template-columns: repeat(4, 1fr) !important; gap: 20px !important; }
-    .admin-filters { flex-direction: row; width: auto; }
-    .admin-filters button { width: auto; }
-    .mobile-card { flex-direction: row; }
-    .menu-grid { grid-template-columns: repeat(3, 1fr) !important; }
+    .admin-dashboard .admin-header { flex-direction: row; text-align: left; }
+    .admin-dashboard .admin-stats { grid-template-columns: repeat(4, 1fr) !important; gap: 20px !important; }
+    .admin-dashboard .admin-filters { flex-direction: row; width: auto; }
+    .admin-dashboard .admin-filters button { width: auto; }
+    .admin-dashboard .mobile-card { flex-direction: row; }
+    .admin-dashboard .menu-grid { grid-template-columns: repeat(3, 1fr) !important; }
 }
 
-/* Mobile Phone */
+/* Mobile Phone (600px and below) */
 @media (max-width: 600px) {
-    .admin-stats { grid-template-columns: 1fr !important; }
-    .menu-grid { grid-template-columns: 1fr !important; gap: 12px !important; }
-    .order-actions { flex-direction: column; gap: 8px !important; }
-    .order-actions button, .order-actions a { width: 100% !important; justify-content: center; padding: 12px !important; }
-    h2 { font-size: 22px !important; }
-    .modal-content { width: 95% !important; padding: 16px !important; max-height: 85vh !important; overflow-y: auto !important; }
-    .rec-modal-item { padding: 14px !important; }
+    .admin-dashboard { padding: 10px !important; min-width: 0 !important; }
+    .admin-dashboard .admin-stats { grid-template-columns: 1fr 1fr !important; }
+    .admin-dashboard .menu-grid { grid-template-columns: repeat(2, 1fr) !important; gap: 10px !important; }
+    .admin-dashboard .order-actions { flex-direction: column; gap: 8px !important; }
+    .admin-dashboard .order-actions button, 
+    .admin-dashboard .order-actions a { width: 100% !important; justify-content: center; padding: 12px !important; }
+    .admin-dashboard h2 { font-size: 20px !important; }
+    .admin-dashboard .modal-content { width: 95% !important; padding: 16px !important; max-height: 85vh !important; overflow-y: auto !important; }
+    .admin-dashboard .rec-modal-item { padding: 14px !important; }
 }
 
 /* Recommendation Modal Styling */
@@ -169,7 +173,7 @@ function timeAgo(dateString) {
     const diff = Math.floor((now - date) / 1000);
     if (diff < 60) return 'À l\'instant';
     if (diff < 3600) return `Il y a ${Math.floor(diff / 60)} min`;
-    if (diff < 86400) return `Il y a ${Math.floor(diff / 3600)}h`;
+    if (diff < 86400) return `Il y a ${Math.floor(diff / 3600)} h`;
     return date.toLocaleDateString('fr-FR');
 }
 
@@ -204,7 +208,7 @@ function ConfirmModal({ show, title, message, confirmText, cancelText, onConfirm
                 <div style={{
                     width: 56, height: 56, background: danger ? 'rgba(239,68,68,0.1)' : 'rgba(59,130,246,0.1)',
                     borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    margin: '0 auto 20px', border: `2px solid ${danger ? 'rgba(239,68,68,0.2)' : 'rgba(59,130,246,0.2)'}`
+                    margin: '0 auto 20px', border: `2px solid ${danger ? 'rgba(239,68,68,0.2)' : 'rgba(59,130,246,0.2)'} `
                 }}>
                     {danger ? <IconBan /> : <IconCheck />}
                 </div>
@@ -238,7 +242,7 @@ function OrderCard({ order, onStatusChange, onBlacklist, onShowConfirm }) {
             const nextLabel = STATUS_CONFIG[statusConfig.next]?.label || statusConfig.next;
             onShowConfirm({
                 title: 'Avancer le statut',
-                message: `Passer la commande au statut "${nextLabel}" ?`,
+                message: `Passer la commande au statut "${nextLabel}" ? `,
                 onConfirm: async () => {
                     console.log('Advancing order', order.id, 'to', statusConfig.next);
                     const result = await onStatusChange(order.id, statusConfig.next);
@@ -907,7 +911,7 @@ export default function AdminDashboard() {
     const filteredOrders = filter === 'all' ? orders : orders.filter(o => o.status === filter);
 
     return (
-        <div className="container" style={{ paddingTop: 40, paddingBottom: 60, minHeight: '80vh' }}>
+        <div className="container admin-dashboard" style={{ paddingTop: 40, paddingBottom: 60, minHeight: '80vh' }}>
             {/* Confirmation Modal */}
             <ConfirmModal
                 show={confirmModal.show}

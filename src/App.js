@@ -1039,8 +1039,8 @@ function Home() {
 }
 
 function MenuPreview() {
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
+  // Show sample data immediately for instant loading, then update with DB data
+  const [items, setItems] = useState(() => SAMPLE_MENU.slice(0, 6));
 
   useEffect(() => {
     const loadFeatured = async () => {
@@ -1060,7 +1060,7 @@ function MenuPreview() {
               img: dbItem.image_url || '/assets/menu/default.jpg',
               cat: dbItem.category
             })));
-          } else {
+          } else if (result.items.length > 0) {
             // No featured items, show first 6 from database
             setItems(result.items.slice(0, 6).map(dbItem => ({
               id: dbItem.id,
@@ -1071,22 +1071,15 @@ function MenuPreview() {
               cat: dbItem.category
             })));
           }
-        } else {
-          // Fallback to hardcoded menu
-          setItems(SAMPLE_MENU.slice(0, 6));
         }
+        // If DB is empty or fails, we're already showing SAMPLE_MENU
       } catch (err) {
         console.error('Error loading featured menu:', err);
-        setItems(SAMPLE_MENU.slice(0, 6));
+        // Already showing sample data, no action needed
       }
-      setLoading(false);
     };
     loadFeatured();
   }, []);
-
-  if (loading) {
-    return <div className="menu-grid" style={{ marginTop: 18, textAlign: 'center', color: 'var(--muted)' }}>Chargement...</div>;
-  }
 
   return (
     <div className="menu-grid" style={{ marginTop: 18 }}>
@@ -1136,8 +1129,8 @@ function AddToCartButton({ item, small }) {
 function MenuPage() {
   const [query, setQuery] = useState('');
   const [cat, setCat] = useState('all');
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
+  // Show sample data immediately for instant loading
+  const [items, setItems] = useState(() => SAMPLE_MENU);
 
   useEffect(() => {
     const loadMenu = async () => {
@@ -1152,17 +1145,15 @@ function MenuPage() {
             desc: dbItem.description || '',
             price: dbItem.price,
             img: dbItem.image_url || '/assets/menu/default.jpg',
-            cat: dbItem.category, // Map DB category to component category
+            cat: dbItem.category,
             is_featured: dbItem.is_featured
           })));
-        } else {
-          setItems(SAMPLE_MENU); // Fallback
         }
+        // If DB is empty, we're already showing SAMPLE_MENU
       } catch (err) {
         console.error('Error loading menu:', err);
-        setItems(SAMPLE_MENU);
+        // Already showing sample data
       }
-      setLoading(false);
     };
     loadMenu();
   }, []);
@@ -1190,16 +1181,12 @@ function MenuPage() {
     { id: 'coquelet', label: 'Coquelets', icon: 'coquelets' },
     { id: 'mechoui', label: 'Méchouis', icon: 'mechouis' },
     { id: 'grillade', label: 'Grillades', icon: 'grillades' },
-    { id: 'accompagnement', label: 'Accompagnements', icon: 'salades' }, // Mapped salades to accompaniments
+    { id: 'accompagnement', label: 'Accompagnements', icon: 'salades' },
     { id: 'salade', label: 'Salades', icon: 'salades' },
     { id: 'boissons', label: 'Boissons', icon: 'boissons' },
     { id: 'jus', label: 'Jus Frais', icon: 'jus' },
     { id: 'menu', label: 'Menus', icon: 'all' }
   ];
-
-  if (loading) {
-    return <div className="menu-page-container" style={{ paddingTop: 100, textAlign: 'center', color: 'var(--muted)', minHeight: '60vh' }}>Chargement du menu...</div>;
-  }
 
   return (
     <div className="menu-page-container" style={{ paddingTop: 24 }}>
