@@ -433,18 +433,6 @@ const SAMPLE_MENU = [
   { id: 703, title: 'Jus Détox', cat: 'jus', desc: 'Betterave, pomme, gingembre', price: 70, img: '/assets/menu/593295601_845839651386887_5604860664402313022_n.jpg' }
 ];
 
-// ---------- Utilities ----------
-const uid = (prefix = 'ID') => prefix + '-' + Math.random().toString(36).slice(2, 9);
-
-function useLocalState(key, initial) {
-  const [s, setS] = useState(() => { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : initial } catch (e) { return initial } });
-  useEffect(() => {
-    try { localStorage.setItem(key, JSON.stringify(s)) } catch (e) { }
-  }, [key, s]);
-  return [s, setS];
-}
-
-
 // ---------- Logo (SVG) - Unused but kept for reference ----------
 // Logo component removed - using text-based branding instead
 
