@@ -148,6 +148,11 @@ export function AuthProvider({ children }) {
                     localStorage.removeItem('coq_profile');
                 }
             } catch (err) {
+                // Suppress AbortError - this happens during React StrictMode double-mounting
+                if (err.name === 'AbortError') {
+                    console.log('Auth init aborted (expected during development)');
+                    return;
+                }
                 console.error('Auth init error:', err);
             } finally {
                 if (isMounted) {
@@ -228,7 +233,7 @@ export function AuthProvider({ children }) {
 
         return () => {
             isMounted = false;
-            clearTimeout(timeout);
+            if (timeoutId) clearTimeout(timeoutId);
             subscription?.unsubscribe();
         };
     }, []);
