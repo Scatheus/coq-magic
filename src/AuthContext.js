@@ -40,28 +40,36 @@ export function AuthProvider({ children }) {
     // Initialize auth state
     useEffect(() => {
         let isMounted = true;
+        let timeoutId = null;
         console.log('AuthProvider: Initializing...');
-
-        // Failsafe: always set loading to false after 8 seconds max
-        const timeout = setTimeout(() => {
-            if (isMounted) {
-                console.warn('Auth init timeout (8s) - forcing loading to false');
-                setLoading(false);
-            }
-        }, 8000);
 
         const initAuth = async () => {
             try {
-                // ALWAYS check localStorage first for demo accounts
+                // STEP 1: Immediately restore profile from localStorage (fast restore)
+                const savedProfile = localStorage.getItem('coq_profile');
+                if (savedProfile && isMounted) {
+                    try {
+                        const parsed = JSON.parse(savedProfile);
+                        if (parsed && parsed.role) {
+                            console.log('AuthProvider: Restored profile from localStorage:', parsed);
+                            setProfile(parsed);
+                        }
+                    } catch (e) {
+                        console.error('Failed to parse saved profile:', e);
+                        localStorage.removeItem('coq_profile');
+                    }
+                }
+
+                // STEP 2: Check for demo accounts
                 const savedAuth = localStorage.getItem('coq_auth');
                 if (savedAuth && isMounted) {
                     try {
                         const parsed = JSON.parse(savedAuth);
-                        // Check if this is a demo account (id starts with 'demo-')
                         if (parsed.user?.id?.startsWith('demo-')) {
                             console.log('Restoring demo session:', parsed.user.email);
                             setUser(parsed.user);
                             setProfile(parsed.profile);
+                            setLoading(false);
                             return; // Demo session restored, skip Supabase
                         }
                     } catch (e) {
@@ -71,22 +79,25 @@ export function AuthProvider({ children }) {
                 }
 
                 if (!isSupabaseConfigured()) {
-                    return; // No Supabase, no demo session, just return
+                    setLoading(false);
+                    return;
                 }
 
-                // Get initial session
+                // STEP 3: Get session from Supabase
                 const { data: { session }, error: sessionError } = await supabase.auth.getSession();
 
                 if (sessionError) {
                     console.error('Session error:', sessionError);
-                    return; // finally will set loading to false
+                    setLoading(false);
+                    return;
                 }
 
                 if (!isMounted) return;
 
                 if (session?.user) {
                     setUser(session.user);
-                    // Fetch profile: try by id first (auth user id), then by email (Supabase may key by email)
+
+                    // STEP 4: Fetch fresh profile from database
                     try {
                         console.log('InitAuth: Fetching profile for:', session.user.email, session.user.id);
 
@@ -115,29 +126,44 @@ export function AuthProvider({ children }) {
                         }
 
                         if (isMounted) {
-                            // Prefer role from JWT (app_metadata) so Supabase SQL that sets raw_app_meta_data works after re-login
                             const roleFromJwt = getRoleFromUser(session.user);
                             const effectiveRole = roleFromJwt || profileData?.role || 'client';
                             const finalProfile = { ...profileData, role: effectiveRole, email: session.user.email };
                             console.log('InitAuth: Setting final profile:', finalProfile);
                             setProfile(finalProfile);
+
+                            // Save profile to localStorage for fast restore on refresh
+                            localStorage.setItem('coq_profile', JSON.stringify(finalProfile));
                         }
                     } catch (profileErr) {
                         console.error('InitAuth: CRITICAL PROFILE ERROR:', profileErr);
                         if (isMounted) {
-                            setProfile({ role: 'client', email: session.user.email });
+                            // Fall back to saved profile if available, otherwise default to client
+                            const fallbackProfile = { role: 'client', email: session.user.email };
+                            setProfile(fallbackProfile);
                         }
                     }
+                } else {
+                    // No session - clear saved profile
+                    localStorage.removeItem('coq_profile');
                 }
             } catch (err) {
                 console.error('Auth init error:', err);
             } finally {
-                // ALWAYS set loading to false
                 if (isMounted) {
                     setLoading(false);
+                    if (timeoutId) clearTimeout(timeoutId);
                 }
             }
         };
+
+        // Failsafe timeout - but profile should already be restored from localStorage
+        timeoutId = setTimeout(() => {
+            if (isMounted) {
+                console.warn('Auth init timeout (8s) - forcing loading to false');
+                setLoading(false);
+            }
+        }, 8000);
 
         initAuth();
 
@@ -364,6 +390,7 @@ export function AuthProvider({ children }) {
 
             // Also clear our custom auth storage
             localStorage.removeItem('coq_auth');
+            localStorage.removeItem('coq_profile');
 
             return { success: true };
         } catch (err) {
@@ -372,6 +399,7 @@ export function AuthProvider({ children }) {
             setUser(null);
             setProfile(null);
             localStorage.removeItem('coq_auth');
+            localStorage.removeItem('coq_profile');
             return { success: true };
         }
     };
