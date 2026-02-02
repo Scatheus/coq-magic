@@ -1353,49 +1353,50 @@ export default function AdminDashboard() {
                                 <IconRefresh /> {isLoading ? 'Chargement...' : 'Actualiser'}
                             </button>
                         </div>
+                    </div>
 
-                        {/* Orders List */}
-                        {filteredOrders.length === 0 ? (
-                            <div style={{ textAlign: 'center', padding: 60, color: 'var(--muted)' }}>
-                                {isLoading ? (
-                                    'Chargement...'
-                                ) : (
-                                    <>
-                                        <p style={{ marginBottom: 16 }}>Aucune commande trouvée.</p>
-                                        <p style={{ fontSize: 13, marginBottom: 16 }}>Si les données ne s&apos;affichent pas après un rafraîchissement, le serveur peut être en démarrage. Cliquez <strong>Actualiser</strong> pour réessayer.</p>
-                                        <button onClick={loadOrders} className="btn primary" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                                            <IconRefresh /> Actualiser
-                                        </button>
-                                    </>
-                                )}
-                            </div>
-                        ) : (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                                {filteredOrders.map(order => (
-                                    <OrderCard
-                                        key={order.id}
-                                        order={order}
-                                        onStatusChange={handleStatusChange}
-                                        onBlacklist={handleBlacklist}
-                                        onShowConfirm={showConfirm}
-                                    />
-                                ))}
-                            </div>
-                        )}
-                    </>
+                    {/* Orders List */}
+                    {filteredOrders.length === 0 ? (
+                        <div style={{ textAlign: 'center', padding: 60, color: 'var(--muted)' }}>
+                            {isLoading ? (
+                                'Chargement...'
+                            ) : (
+                                <>
+                                    <p style={{ marginBottom: 16 }}>Aucune commande trouvée.</p>
+                                    <p style={{ fontSize: 13, marginBottom: 16 }}>Si les données ne s&apos;affichent pas après un rafraîchissement, le serveur peut être en démarrage. Cliquez <strong>Actualiser</strong> pour réessayer.</p>
+                                    <button onClick={loadOrders} className="btn primary" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                                        <IconRefresh /> Actualiser
+                                    </button>
+                                </>
+                            )}
+                        </div>
+                    ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                            {filteredOrders.map(order => (
+                                <OrderCard
+                                    key={order.id}
+                                    order={order}
+                                    onStatusChange={handleStatusChange}
+                                    onBlacklist={handleBlacklist}
+                                    onShowConfirm={showConfirm}
+                                />
+                            ))}
+                        </div>
+                    )}
+                </>
             )}
 
-                    {/* Users Tab */}
-                    {activeTab === 'users' && canManageUsers && <UsersTab onShowConfirm={showConfirm} />}
+            {/* Users Tab */}
+            {activeTab === 'users' && canManageUsers && <UsersTab onShowConfirm={showConfirm} />}
 
-                    {/* Menu Tab */}
-                    {activeTab === 'menu' && canManageMenu && <MenuTab onShowConfirm={showConfirm} />}
+            {/* Menu Tab */}
+            {activeTab === 'menu' && canManageMenu && <MenuTab onShowConfirm={showConfirm} />}
 
-                    {/* Reservations Tab */}
-                    {activeTab === 'reservations' && canManageReservations && <ReservationsTab onShowConfirm={showConfirm} />}
+            {/* Reservations Tab */}
+            {activeTab === 'reservations' && canManageReservations && <ReservationsTab onShowConfirm={showConfirm} />}
 
-                    {/* Messages Tab */}
-                    {activeTab === 'messages' && canManageMessages && <MessagesTab onShowConfirm={showConfirm} />}
-                </div>
-            );
+            {/* Messages Tab */}
+            {activeTab === 'messages' && canManageMessages && <MessagesTab onShowConfirm={showConfirm} />}
+        </div>
+    );
 }
