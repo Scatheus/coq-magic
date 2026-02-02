@@ -7,6 +7,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 import {
+    supabase,
     getOrders,
     updateOrderStatus,
     setCustomerBlacklist,
@@ -1153,36 +1154,48 @@ export default function AdminDashboard() {
     const [isLoading, setIsLoading] = useState(true);
     const [confirmModal, setConfirmModal] = useState({ show: false, title: '', message: '', onConfirm: null, danger: false });
 
-    // Load orders: Simple fetch without aggressive timeout (let Supabase handle timing)
+    // Load orders: Direct Supabase call with debug logging
     const loadOrders = useCallback(async () => {
         setIsLoading(true);
         try {
-            if (isSupabaseConfigured()) {
-                console.log('AdminDashboard: Fetching orders from Supabase...');
-                const result = await getOrders();
-
-                if (result?.success) {
-                    console.log('AdminDashboard: Orders loaded successfully:', result.orders?.length || 0);
-                    setOrders(result.orders ?? []);
-                    return true; // Success - allows subscription to start
-                } else {
-                    // Log specific Supabase error
-                    console.error('AdminDashboard: Failed to load orders:', result?.error);
-                    setOrders([]);
-                    return false;
-                }
-            } else {
+            if (!isSupabaseConfigured()) {
                 setOrders([]);
                 return false;
             }
-        } catch (e) {
-            // Log the specific error details
-            console.error('AdminDashboard loadOrders error:', {
-                message: e?.message,
-                details: e?.details,
-                hint: e?.hint,
-                code: e?.code
+
+            console.log('AdminDashboard: Fetching orders directly from Supabase...');
+
+            // Direct Supabase call - official pattern
+            const { data, error } = await supabase
+                .from('orders')
+                .select('*')
+                .order('created_at', { ascending: false });
+
+            // DEBUG: Log raw response
+            console.log('AdminDashboard DEBUG:', {
+                data_count: data?.length ?? 'null',
+                has_error: !!error,
+                error_message: error?.message,
+                error_details: error?.details
             });
+
+            if (error) {
+                console.error('AdminDashboard: Supabase error:', error);
+                setOrders([]);
+                return false;
+            }
+
+            if (data === null) {
+                console.error('AdminDashboard: Data is null (possible RLS issue)');
+                setOrders([]);
+                return false;
+            }
+
+            console.log('AdminDashboard: Loaded', data.length, 'orders');
+            setOrders(data);
+            return true;
+        } catch (e) {
+            console.error('AdminDashboard loadOrders exception:', e);
             setOrders([]);
             return false;
         } finally {
@@ -1196,31 +1209,25 @@ export default function AdminDashboard() {
             const AudioContext = window.AudioContext || window.webkitAudioContext;
             const ctx = new AudioContext();
 
-            // Create a pleasant multi-tone "cha-ching" sound
             const playTone = (frequency, startTime, duration, gain = 0.3) => {
                 const osc = ctx.createOscillator();
                 const gainNode = ctx.createGain();
                 osc.connect(gainNode);
                 gainNode.connect(ctx.destination);
-
                 osc.frequency.value = frequency;
                 osc.type = 'sine';
-
                 gainNode.gain.setValueAtTime(0, startTime);
                 gainNode.gain.linearRampToValueAtTime(gain, startTime + 0.02);
                 gainNode.gain.exponentialRampToValueAtTime(0.01, startTime + duration);
-
                 osc.start(startTime);
                 osc.stop(startTime + duration);
             };
 
             const now = ctx.currentTime;
-            // "Cha" - quick rising tones
             playTone(523.25, now, 0.1, 0.25);        // C5
             playTone(659.25, now + 0.05, 0.1, 0.25); // E5
-            // "Ching" - satisfying high note
             playTone(783.99, now + 0.12, 0.35, 0.35); // G5
-            playTone(1046.50, now + 0.15, 0.4, 0.3);  // C6 (the "ching")
+            playTone(1046.50, now + 0.15, 0.4, 0.3);  // C6
 
             console.log('🔔 New order notification sound played!');
         } catch (e) {
@@ -1228,47 +1235,34 @@ export default function AdminDashboard() {
         }
     }, []);
 
-    // Load orders on mount and when sessionReady changes (session becomes valid for API calls)
+    // Load orders when session is ready
     useEffect(() => {
-        // CRITICAL: Only load orders when session is ready (prevents race condition on refresh)
         if (!sessionReady) {
-            console.log('AdminDashboard: Waiting for session to be ready...');
+            console.log('AdminDashboard: Waiting for session...');
             return;
         }
 
+        console.log('AdminDashboard: Session ready, loading data...');
+
+        // Load orders first
+        loadOrders();
+
+        // Start realtime subscription (no race condition - it just listens for changes)
         let subscription = null;
-        let isMounted = true;
-
-        // Sequential flow: First fetch, THEN subscribe (prevents race condition)
-        const initializeOrders = async () => {
-            console.log('AdminDashboard: Session ready, loading orders...');
-            const fetchSuccess = await loadOrders();
-
-            // Only start realtime subscription AFTER initial fetch completes
-            if (isMounted && fetchSuccess && isSupabaseConfigured()) {
-                console.log('AdminDashboard: Initial fetch complete, starting realtime subscription...');
-                subscription = subscribeToOrders((payload) => {
-                    // Reload orders on any change
-                    loadOrders();
-
-                    // Play sound only for NEW orders (INSERT)
-                    if (payload.eventType === 'INSERT') {
-                        playNewOrderSound();
-                    }
-                });
-            }
-        };
-
-        initializeOrders();
+        if (isSupabaseConfigured()) {
+            subscription = subscribeToOrders((payload) => {
+                console.log('AdminDashboard: Realtime event:', payload.eventType);
+                loadOrders();
+                if (payload.eventType === 'INSERT') {
+                    playNewOrderSound();
+                }
+            });
+        }
 
         return () => {
-            isMounted = false;
-            if (subscription) {
-                console.log('AdminDashboard: Cleaning up realtime subscription');
-                subscription.unsubscribe();
-            }
+            if (subscription) subscription.unsubscribe();
         };
-    }, [loadOrders, playNewOrderSound, sessionReady]); // Re-run when sessionReady changes
+    }, [sessionReady, loadOrders, playNewOrderSound]);
 
     // Handle status change
     const handleStatusChange = async (orderId, newStatus) => {

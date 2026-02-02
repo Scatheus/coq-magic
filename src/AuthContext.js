@@ -163,36 +163,47 @@ export function AuthProvider({ children }) {
 
         initAuth();
 
-        // Listen for auth changes
+        // Listen for auth changes - CRITICAL: Use setTimeout to avoid deadlock
+        // See: https://supabase.com/docs/reference/javascript/auth-onauthstatechange
         let subscription = null;
         if (isSupabaseConfigured()) {
-            const { data } = supabase.auth.onAuthStateChange(
-                async (event, session) => {
-                    if (!isMounted) return;
+            const { data } = supabase.auth.onAuthStateChange((event, session) => {
+                // SYNCHRONOUS ONLY - no await here to avoid deadlock!
+                if (!isMounted) return;
 
-                    // Don't clear state on INITIAL_SESSION with null - let initAuth's getSession() drive state (avoids wiping profile on refresh)
-                    if (!session?.user) {
-                        if (event === 'SIGNED_OUT') {
-                            setUser(null);
-                            setProfile(null);
-                        }
-                        if (isMounted) setLoading(false);
-                        return;
+                console.log('Auth event:', event);
+
+                if (!session?.user) {
+                    if (event === 'SIGNED_OUT') {
+                        setUser(null);
+                        setProfile(null);
+                        setSessionReady(false);
+                        localStorage.removeItem('coq_profile');
                     }
+                    setLoading(false);
+                    return;
+                }
 
-                    setUser(session.user);
-                    setSessionReady(true); // CRITICAL: Signal that API calls can now work
+                // Set user immediately (synchronous)
+                setUser(session.user);
+                setSessionReady(true);
 
-                    // Restore profile from localStorage immediately so UI never sees user without profile
-                    const savedProfileRaw = localStorage.getItem('coq_profile');
-                    if (savedProfileRaw) {
-                        try {
-                            const parsed = JSON.parse(savedProfileRaw);
-                            if (parsed?.role && parsed?.email === session.user.email) setProfile(parsed);
-                        } catch (e) { /* ignore */ }
-                    }
+                // Restore from localStorage immediately (synchronous)
+                const savedProfileRaw = localStorage.getItem('coq_profile');
+                if (savedProfileRaw) {
                     try {
-                        console.log('Fetching profile for:', session.user.email, session.user.id);
+                        const parsed = JSON.parse(savedProfileRaw);
+                        if (parsed?.role && parsed?.email === session.user.email) {
+                            setProfile(parsed);
+                        }
+                    } catch (e) { /* ignore */ }
+                }
+
+                // DEFER async work using setTimeout to avoid deadlock!
+                setTimeout(async () => {
+                    if (!isMounted) return;
+                    try {
+                        console.log('Fetching profile for:', session.user.email);
 
                         let { data: profileData, error: profileError } = await supabase
                             .from('user_profiles')
@@ -200,41 +211,31 @@ export function AuthProvider({ children }) {
                             .eq('id', session.user.id)
                             .maybeSingle();
 
-                        if (profileError) console.error('Profile fetch by ID error:', profileError);
-                        if (profileData) console.log('Profile found by ID:', profileData);
-
                         if (profileError || !profileData) {
-                            console.log('Profile not found by ID, trying email...');
                             const byEmail = await supabase
                                 .from('user_profiles')
                                 .select('*')
                                 .eq('email', session.user.email)
                                 .maybeSingle();
-
-                            if (byEmail.error) console.error('Profile fetch by Email error:', byEmail.error);
-                            if (byEmail.data) {
-                                console.log('Profile found by Email:', byEmail.data);
-                                profileData = byEmail.data;
-                            }
+                            if (byEmail.data) profileData = byEmail.data;
                         }
 
-                        if (isMounted) {
+                        if (isMounted && profileData) {
                             const roleFromJwt = getRoleFromUser(session.user);
                             const effectiveRole = roleFromJwt || profileData?.role || 'client';
                             const finalProfile = { ...profileData, role: effectiveRole, email: session.user.email };
-                            console.log('Setting final profile:', finalProfile);
                             setProfile(finalProfile);
                             localStorage.setItem('coq_profile', JSON.stringify(finalProfile));
                         }
                     } catch (err) {
-                        console.error('CRITICAL PROFILE FETCH ERROR:', err);
+                        console.error('Profile fetch error:', err);
                         if (isMounted) {
                             setProfile({ role: 'client', email: session.user.email });
                         }
                     }
                     if (isMounted) setLoading(false);
-                }
-            );
+                }, 0); // setTimeout(fn, 0) defers execution to avoid Supabase deadlock
+            });
             subscription = data?.subscription;
         }
 
