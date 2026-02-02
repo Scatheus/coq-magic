@@ -1190,16 +1190,62 @@ export default function AdminDashboard() {
         }
     }, []);
 
+    // 🔔 Play a satisfying "cha-ching" notification sound for new orders
+    const playNewOrderSound = useCallback(() => {
+        try {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            const ctx = new AudioContext();
+
+            // Create a pleasant multi-tone "cha-ching" sound
+            const playTone = (frequency, startTime, duration, gain = 0.3) => {
+                const osc = ctx.createOscillator();
+                const gainNode = ctx.createGain();
+                osc.connect(gainNode);
+                gainNode.connect(ctx.destination);
+
+                osc.frequency.value = frequency;
+                osc.type = 'sine';
+
+                gainNode.gain.setValueAtTime(0, startTime);
+                gainNode.gain.linearRampToValueAtTime(gain, startTime + 0.02);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, startTime + duration);
+
+                osc.start(startTime);
+                osc.stop(startTime + duration);
+            };
+
+            const now = ctx.currentTime;
+            // "Cha" - quick rising tones
+            playTone(523.25, now, 0.1, 0.25);        // C5
+            playTone(659.25, now + 0.05, 0.1, 0.25); // E5
+            // "Ching" - satisfying high note
+            playTone(783.99, now + 0.12, 0.35, 0.35); // G5
+            playTone(1046.50, now + 0.15, 0.4, 0.3);  // C6 (the "ching")
+
+            console.log('🔔 New order notification sound played!');
+        } catch (e) {
+            console.warn('Could not play notification sound:', e);
+        }
+    }, []);
+
     // Load orders on mount and when sessionReady changes (session becomes valid for API calls)
     useEffect(() => {
         loadOrders();
         // Subscribe to real-time updates
         let subscription;
         if (isSupabaseConfigured()) {
-            subscription = subscribeToOrders(() => loadOrders());
+            subscription = subscribeToOrders((payload) => {
+                // Reload orders on any change
+                loadOrders();
+
+                // Play sound only for NEW orders (INSERT)
+                if (payload.eventType === 'INSERT') {
+                    playNewOrderSound();
+                }
+            });
         }
         return () => { if (subscription) subscription.unsubscribe(); };
-    }, [loadOrders, sessionReady]); // Re-run when sessionReady changes
+    }, [loadOrders, playNewOrderSound, sessionReady]); // Re-run when sessionReady changes
 
     // Handle status change
     const handleStatusChange = async (orderId, newStatus) => {

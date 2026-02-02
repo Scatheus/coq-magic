@@ -302,7 +302,12 @@ export function subscribeToOrders(callback) {
         .on('postgres_changes',
             { event: '*', schema: 'public', table: 'orders' },
             (payload) => {
-                callback(payload);
+                // Pass event type and data to callback
+                callback({
+                    eventType: payload.eventType, // 'INSERT', 'UPDATE', or 'DELETE'
+                    new: payload.new,
+                    old: payload.old
+                });
             }
         )
         .subscribe();
