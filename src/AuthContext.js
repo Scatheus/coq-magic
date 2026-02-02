@@ -45,22 +45,7 @@ export function AuthProvider({ children }) {
 
         const initAuth = async () => {
             try {
-                // STEP 1: Immediately restore profile from localStorage (fast restore)
-                const savedProfile = localStorage.getItem('coq_profile');
-                if (savedProfile && isMounted) {
-                    try {
-                        const parsed = JSON.parse(savedProfile);
-                        if (parsed && parsed.role) {
-                            console.log('AuthProvider: Restored profile from localStorage:', parsed);
-                            setProfile(parsed);
-                        }
-                    } catch (e) {
-                        console.error('Failed to parse saved profile:', e);
-                        localStorage.removeItem('coq_profile');
-                    }
-                }
-
-                // STEP 2: Check for demo accounts
+                // STEP 1: Check for demo accounts first
                 const savedAuth = localStorage.getItem('coq_auth');
                 if (savedAuth && isMounted) {
                     try {
@@ -83,8 +68,30 @@ export function AuthProvider({ children }) {
                     return;
                 }
 
-                // STEP 3: Get session from Supabase - wait for it to complete
-                // Don't use aggressive timeout - we need the real session for API calls
+                // STEP 2: Immediately restore profile from localStorage for FAST UI
+                // This allows dashboard to render while getSession() is still in progress
+                const savedProfile = localStorage.getItem('coq_profile');
+                if (savedProfile && isMounted) {
+                    try {
+                        const parsed = JSON.parse(savedProfile);
+                        if (parsed && parsed.role && parsed.id && parsed.email) {
+                            console.log('AuthProvider: Restored profile from localStorage:', parsed);
+                            // Set a temporary user object from cached data
+                            setUser({ id: parsed.id, email: parsed.email });
+                            setProfile(parsed);
+                            // IMPORTANT: Set loading to false NOW so dashboard can render
+                            setLoading(false);
+                            if (timeoutId) clearTimeout(timeoutId);
+                        }
+                    } catch (e) {
+                        console.error('Failed to parse saved profile:', e);
+                        localStorage.removeItem('coq_profile');
+                    }
+                }
+
+                // STEP 3: Get session from Supabase (runs even if we already showed cached data)
+                // This will update the user with a REAL session token for API calls
+                console.log('AuthProvider: Getting Supabase session...');
                 const { data: { session }, error: sessionError } = await supabase.auth.getSession();
 
                 if (sessionError) {
@@ -95,48 +102,36 @@ export function AuthProvider({ children }) {
 
                 if (session?.user) {
                     console.log('Auth: Session restored for', session.user.email);
+                    // Update with real user object (has valid auth token)
                     setUser(session.user);
 
-                    // Immediately restore profile from localStorage for fast UI
-                    const savedProfileRaw = localStorage.getItem('coq_profile');
-                    if (savedProfileRaw && isMounted) {
-                        try {
-                            const parsed = JSON.parse(savedProfileRaw);
-                            if (parsed?.role && parsed?.email === session.user.email) {
-                                setProfile(parsed);
-                            }
-                        } catch (e) { /* ignore */ }
-                    }
-
-                    // Also fetch fresh profile from database (in background)
-                    (async () => {
-                        try {
-                            let { data: profileData } = await supabase
+                    // Also fetch fresh profile from database
+                    try {
+                        let { data: profileData } = await supabase
+                            .from('user_profiles')
+                            .select('*')
+                            .eq('id', session.user.id)
+                            .maybeSingle();
+                        if (!profileData) {
+                            const byEmail = await supabase
                                 .from('user_profiles')
                                 .select('*')
-                                .eq('id', session.user.id)
+                                .eq('email', session.user.email)
                                 .maybeSingle();
-                            if (!profileData) {
-                                const byEmail = await supabase
-                                    .from('user_profiles')
-                                    .select('*')
-                                    .eq('email', session.user.email)
-                                    .maybeSingle();
-                                if (byEmail.data) profileData = byEmail.data;
-                            }
-                            if (isMounted && profileData) {
-                                const effectiveRole = getRoleFromUser(session.user) || profileData?.role || 'client';
-                                const finalProfile = { ...profileData, role: effectiveRole, email: session.user.email };
-                                setProfile(finalProfile);
-                                localStorage.setItem('coq_profile', JSON.stringify(finalProfile));
-                            }
-                        } catch (e) {
-                            console.error('Profile fetch error:', e);
+                            if (byEmail?.data) profileData = byEmail.data;
                         }
-                    })();
+                        if (isMounted && profileData) {
+                            const effectiveRole = getRoleFromUser(session.user) || profileData?.role || 'client';
+                            const finalProfile = { ...profileData, role: effectiveRole, email: session.user.email };
+                            setProfile(finalProfile);
+                            localStorage.setItem('coq_profile', JSON.stringify(finalProfile));
+                        }
+                    } catch (e) {
+                        console.error('Profile fetch error:', e);
+                    }
                 } else {
                     // No session - user is not logged in
-                    console.log('Auth: No session found');
+                    console.log('Auth: No session found - clearing cache');
                     setUser(null);
                     setProfile(null);
                     localStorage.removeItem('coq_profile');
@@ -156,13 +151,13 @@ export function AuthProvider({ children }) {
             }
         };
 
-        // Failsafe timeout so we never hang forever (profile is restored from localStorage so dashboard won't show Accès Refusé)
+        // Failsafe timeout (reduced to 5s since we show cached data immediately)
         timeoutId = setTimeout(() => {
             if (isMounted) {
-                console.warn('Auth init timeout (12s) - forcing loading to false');
+                console.warn('Auth init timeout (5s) - forcing loading to false');
                 setLoading(false);
             }
-        }, 12000);
+        }, 5000);
 
         initAuth();
 
