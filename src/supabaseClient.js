@@ -89,6 +89,15 @@ export async function createOrder(orderData) {
  */
 export async function getOrders(status = null) {
     try {
+        // FORCE REFRESH SESSION: Ensure we have a valid token before asking for data
+        // This fixes the "intermittent 401/empty data" on refresh
+        const { data: { user }, error: authError } = await supabase.auth.getUser();
+
+        if (authError || !user) {
+            console.warn('getOrders: No active session found via getUser()', authError);
+            return { success: false, error: 'No active session' };
+        }
+
         let query = supabase
             .from('orders')
             .select('*')
@@ -98,7 +107,18 @@ export async function getOrders(status = null) {
             query = query.eq('status', status);
         }
 
+        // Execute query
         const { data, error } = await query;
+
+        // DEBUG LOGGING
+        console.log('getOrders DEBUG:', {
+            user_id: user.id,
+            status_filter: status,
+            count: data?.length ?? 0,
+            has_error: !!error,
+            raw_error: error
+        });
+
         if (error) throw error;
         return { success: true, orders: data };
     } catch (error) {
