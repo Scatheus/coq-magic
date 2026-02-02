@@ -1153,38 +1153,38 @@ export default function AdminDashboard() {
     const [isLoading, setIsLoading] = useState(true);
     const [confirmModal, setConfirmModal] = useState({ show: false, title: '', message: '', onConfirm: null, danger: false });
 
-    // Load orders: timeout on BOTH first try and retry so we never hang on "Chargement..." (Supabase can be slow on cold start)
+    // Load orders: Simple fetch without aggressive timeout (let Supabase handle timing)
     const loadOrders = useCallback(async () => {
         setIsLoading(true);
         try {
             if (isSupabaseConfigured()) {
-                const ORDER_LOAD_TIMEOUT_MS = 40000; // 40s each attempt
-                const withTimeout = (p) => Promise.race([
-                    p,
-                    new Promise((_, reject) =>
-                        setTimeout(() => reject(new Error('Orders load timeout')), ORDER_LOAD_TIMEOUT_MS)
-                    )
-                ]);
-                let result;
-                try {
-                    result = await withTimeout(getOrders());
-                } catch (firstErr) {
-                    console.warn('AdminDashboard loadOrders: timeout, retrying in 3s...');
-                    await new Promise(r => setTimeout(r, 3000));
-                    try {
-                        result = await withTimeout(getOrders());
-                    } catch (retryErr) {
-                        result = { success: false, orders: [] };
-                    }
+                console.log('AdminDashboard: Fetching orders from Supabase...');
+                const result = await getOrders();
+
+                if (result?.success) {
+                    console.log('AdminDashboard: Orders loaded successfully:', result.orders?.length || 0);
+                    setOrders(result.orders ?? []);
+                    return true; // Success - allows subscription to start
+                } else {
+                    // Log specific Supabase error
+                    console.error('AdminDashboard: Failed to load orders:', result?.error);
+                    setOrders([]);
+                    return false;
                 }
-                if (result?.success) setOrders(result.orders ?? []);
-                else setOrders([]);
             } else {
                 setOrders([]);
+                return false;
             }
         } catch (e) {
-            console.warn('AdminDashboard loadOrders:', e?.message || e);
+            // Log the specific error details
+            console.error('AdminDashboard loadOrders error:', {
+                message: e?.message,
+                details: e?.details,
+                hint: e?.hint,
+                code: e?.code
+            });
             setOrders([]);
+            return false;
         } finally {
             setIsLoading(false);
         }
@@ -1236,23 +1236,38 @@ export default function AdminDashboard() {
             return;
         }
 
-        console.log('AdminDashboard: Session ready, loading orders...');
-        loadOrders();
+        let subscription = null;
+        let isMounted = true;
 
-        // Subscribe to real-time updates
-        let subscription;
-        if (isSupabaseConfigured()) {
-            subscription = subscribeToOrders((payload) => {
-                // Reload orders on any change
-                loadOrders();
+        // Sequential flow: First fetch, THEN subscribe (prevents race condition)
+        const initializeOrders = async () => {
+            console.log('AdminDashboard: Session ready, loading orders...');
+            const fetchSuccess = await loadOrders();
 
-                // Play sound only for NEW orders (INSERT)
-                if (payload.eventType === 'INSERT') {
-                    playNewOrderSound();
-                }
-            });
-        }
-        return () => { if (subscription) subscription.unsubscribe(); };
+            // Only start realtime subscription AFTER initial fetch completes
+            if (isMounted && fetchSuccess && isSupabaseConfigured()) {
+                console.log('AdminDashboard: Initial fetch complete, starting realtime subscription...');
+                subscription = subscribeToOrders((payload) => {
+                    // Reload orders on any change
+                    loadOrders();
+
+                    // Play sound only for NEW orders (INSERT)
+                    if (payload.eventType === 'INSERT') {
+                        playNewOrderSound();
+                    }
+                });
+            }
+        };
+
+        initializeOrders();
+
+        return () => {
+            isMounted = false;
+            if (subscription) {
+                console.log('AdminDashboard: Cleaning up realtime subscription');
+                subscription.unsubscribe();
+            }
+        };
     }, [loadOrders, playNewOrderSound, sessionReady]); // Re-run when sessionReady changes
 
     // Handle status change
