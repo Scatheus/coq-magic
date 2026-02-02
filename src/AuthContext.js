@@ -36,6 +36,7 @@ export function AuthProvider({ children }) {
     const [profile, setProfile] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [sessionReady, setSessionReady] = useState(false); // True when Supabase session is valid for API calls
 
     // Initialize auth state
     useEffect(() => {
@@ -104,6 +105,7 @@ export function AuthProvider({ children }) {
                     console.log('Auth: Session restored for', session.user.email);
                     // Update with real user object (has valid auth token)
                     setUser(session.user);
+                    setSessionReady(true); // Signal that API calls can now work
 
                     // Also fetch fresh profile from database
                     try {
@@ -524,6 +526,7 @@ export function AuthProvider({ children }) {
         profile,
         loading,
         error,
+        sessionReady, // True when Supabase session is valid for API calls
         isAuthenticated: !!user,
         signUp,
         signIn,

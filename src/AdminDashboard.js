@@ -1110,7 +1110,7 @@ function MessagesTab({ onShowConfirm }) {
 
 // ============== MAIN DASHBOARD ==============
 export default function AdminDashboard() {
-    const { profile } = useAuth();
+    const { profile, sessionReady } = useAuth();
     const userRole = profile?.role || 'equipier';
 
     console.log('AdminDashboard: Profile:', profile);
@@ -1168,6 +1168,7 @@ export default function AdminDashboard() {
         }
     }, []);
 
+    // Load orders on mount and when sessionReady changes (session becomes valid for API calls)
     useEffect(() => {
         loadOrders();
         // Subscribe to real-time updates
@@ -1176,7 +1177,7 @@ export default function AdminDashboard() {
             subscription = subscribeToOrders(() => loadOrders());
         }
         return () => { if (subscription) subscription.unsubscribe(); };
-    }, [loadOrders]);
+    }, [loadOrders, sessionReady]); // Re-run when sessionReady changes
 
     // Handle status change
     const handleStatusChange = async (orderId, newStatus) => {
