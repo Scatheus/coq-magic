@@ -181,6 +181,8 @@ export function AuthProvider({ children }) {
                     }
 
                     setUser(session.user);
+                    setSessionReady(true); // CRITICAL: Signal that API calls can now work
+
                     // Restore profile from localStorage immediately so UI never sees user without profile
                     const savedProfileRaw = localStorage.getItem('coq_profile');
                     if (savedProfileRaw) {
