@@ -1230,7 +1230,15 @@ export default function AdminDashboard() {
 
     // Load orders on mount and when sessionReady changes (session becomes valid for API calls)
     useEffect(() => {
+        // CRITICAL: Only load orders when session is ready (prevents race condition on refresh)
+        if (!sessionReady) {
+            console.log('AdminDashboard: Waiting for session to be ready...');
+            return;
+        }
+
+        console.log('AdminDashboard: Session ready, loading orders...');
         loadOrders();
+
         // Subscribe to real-time updates
         let subscription;
         if (isSupabaseConfigured()) {
