@@ -389,6 +389,13 @@ function OrderCard({ order, onStatusChange, onBlacklist, onShowConfirm }) {
                             background: statusConfig.color, color: '#fff', padding: '4px 10px',
                             borderRadius: 20, fontSize: 12, fontWeight: 600
                         }}>{statusConfig.label}</span>
+                        {/* Order Number */}
+                        {order.order_number && (
+                            <span style={{
+                                background: 'rgba(255,255,255,0.1)', color: 'var(--text)', padding: '4px 8px',
+                                borderRadius: 4, fontSize: 11, fontWeight: 700, border: '1px solid var(--border)'
+                            }}>#{order.order_number}</span>
+                        )}
                         <span style={{ color: 'var(--muted)', fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 }}>
                             <IconClock /> {timeAgo(order.created_at)}
                         </span>
@@ -410,8 +417,25 @@ function OrderCard({ order, onStatusChange, onBlacklist, onShowConfirm }) {
                     {/* Address */}
                     <div style={{ padding: '12px 0', display: 'flex', alignItems: 'flex-start', gap: 8, color: 'var(--muted)', fontSize: 13 }}>
                         <IconLocation />
-                        <span>{order.delivery_address || 'Adresse non spécifiée'}</span>
+                        <div>
+                            <div>{order.delivery_address || 'Adresse non spécifiée'}</div>
+                            {order.delivery_zone && (
+                                <div style={{ fontSize: 11, color: 'var(--accent)', marginTop: 2 }}>
+                                    Zone: <strong>{order.delivery_zone}</strong>
+                                </div>
+                            )}
+                        </div>
                     </div>
+
+                    {/* Customer Notes */}
+                    {order.notes && (
+                        <div style={{
+                            background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.3)',
+                            borderRadius: 8, padding: '10px 12px', marginBottom: 12, fontSize: 13, color: '#f59e0b'
+                        }}>
+                            <strong>Instructions:</strong> {order.notes}
+                        </div>
+                    )}
 
                     {/* Items */}
                     <div style={{ background: 'rgba(255,255,255,0.03)', borderRadius: 8, padding: 12, marginBottom: 16 }}>
@@ -1125,6 +1149,7 @@ export default function AdminDashboard() {
     const [activeTab, setActiveTab] = useState('orders');
     const [orders, setOrders] = useState([]);
     const [filter, setFilter] = useState('all');
+    const [searchTerm, setSearchTerm] = useState(''); // Search state
     const [isLoading, setIsLoading] = useState(true);
     const [confirmModal, setConfirmModal] = useState({ show: false, title: '', message: '', onConfirm: null, danger: false });
 
@@ -1217,7 +1242,21 @@ export default function AdminDashboard() {
         revenue: orders.filter(o => o.status === 'delivered').reduce((sum, o) => sum + (o.total || 0), 0)
     };
 
-    const filteredOrders = filter === 'all' ? orders : orders.filter(o => o.status === filter);
+    const filteredOrders = orders.filter(o => {
+        // 1. Filter by Status
+        if (filter !== 'all' && o.status !== filter) return false;
+
+        // 2. Filter by Search (Order #, Name, Phone)
+        if (searchTerm) {
+            const term = searchTerm.toLowerCase();
+            const orderNum = (o.order_number || '').toLowerCase();
+            const name = (o.customer_name || '').toLowerCase();
+            const phone = (o.customer_phone || '').toLowerCase();
+            return orderNum.includes(term) || name.includes(term) || phone.includes(term);
+        }
+
+        return true;
+    });
 
     return (
         <div className="container admin-dashboard" style={{ paddingTop: 40, paddingBottom: 60, minHeight: '80vh' }}>
@@ -1281,66 +1320,82 @@ export default function AdminDashboard() {
                         <StatsCard title="Revenus" value={`${stats.revenue} DH`} color="#8b5cf6" icon={<IconOrder />} />
                     </div>
 
-                    {/* Filter & Refresh */}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
-                        <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 8 }}>
-                            {['all', 'pending', 'confirmed', 'preparing', 'delivering', 'delivered'].map(status => (
-                                <button key={status} onClick={() => setFilter(status)} style={{
-                                    padding: '8px 16px', background: filter === status ? (STATUS_CONFIG[status]?.color || 'var(--accent)') : 'var(--card)',
-                                    color: filter === status ? '#fff' : 'var(--muted)', border: '1px solid var(--border)',
-                                    borderRadius: 20, cursor: 'pointer', fontSize: 13, fontWeight: 500, whiteSpace: 'nowrap'
-                                }}>
-                                    {status === 'all' ? 'Tous' : STATUS_CONFIG[status]?.label}
-                                </button>
-                            ))}
+                    {/* Filter, Refresh & Search */}
+                    <div style={{ marginBottom: 20 }}>
+                        {/* Search Bar */}
+                        <div style={{ marginBottom: 16 }}>
+                            <input
+                                type="text"
+                                placeholder="Rechercher par N° commande, nom ou téléphone..."
+                                value={searchTerm}
+                                onChange={(e) => setSearchTerm(e.target.value)}
+                                style={{
+                                    width: '100%', padding: '12px 16px', borderRadius: 12,
+                                    background: 'var(--card)', border: '1px solid var(--border)',
+                                    color: 'var(--text)', fontSize: 15
+                                }}
+                            />
                         </div>
-                        <button onClick={loadOrders} className="btn" style={{ display: 'flex', alignItems: 'center', gap: 8 }} disabled={isLoading}>
-                            <IconRefresh /> {isLoading ? 'Chargement...' : 'Actualiser'}
-                        </button>
-                    </div>
 
-                    {/* Orders List */}
-                    {filteredOrders.length === 0 ? (
-                        <div style={{ textAlign: 'center', padding: 60, color: 'var(--muted)' }}>
-                            {isLoading ? (
-                                'Chargement...'
-                            ) : (
-                                <>
-                                    <p style={{ marginBottom: 16 }}>Aucune commande trouvée.</p>
-                                    <p style={{ fontSize: 13, marginBottom: 16 }}>Si les données ne s&apos;affichent pas après un rafraîchissement, le serveur peut être en démarrage. Cliquez <strong>Actualiser</strong> pour réessayer.</p>
-                                    <button onClick={loadOrders} className="btn primary" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                                        <IconRefresh /> Actualiser
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+                            <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 8 }}>
+                                {['all', 'pending', 'confirmed', 'preparing', 'delivering', 'delivered', 'cancelled'].map(status => (
+                                    <button key={status} onClick={() => setFilter(status)} style={{
+                                        padding: '8px 16px', background: filter === status ? (STATUS_CONFIG[status]?.color || 'var(--accent)') : 'var(--card)',
+                                        color: filter === status ? '#fff' : 'var(--muted)', border: '1px solid var(--border)',
+                                        borderRadius: 20, cursor: 'pointer', fontSize: 13, fontWeight: 500, whiteSpace: 'nowrap'
+                                    }}>
+                                        {status === 'all' ? 'Tous' : STATUS_CONFIG[status]?.label}
                                     </button>
-                                </>
-                            )}
+                                ))}
+                            </div>
+                            <button onClick={loadOrders} className="btn" style={{ display: 'flex', alignItems: 'center', gap: 8 }} disabled={isLoading}>
+                                <IconRefresh /> {isLoading ? 'Chargement...' : 'Actualiser'}
+                            </button>
                         </div>
-                    ) : (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                            {filteredOrders.map(order => (
-                                <OrderCard
-                                    key={order.id}
-                                    order={order}
-                                    onStatusChange={handleStatusChange}
-                                    onBlacklist={handleBlacklist}
-                                    onShowConfirm={showConfirm}
-                                />
-                            ))}
-                        </div>
-                    )}
-                </>
+
+                        {/* Orders List */}
+                        {filteredOrders.length === 0 ? (
+                            <div style={{ textAlign: 'center', padding: 60, color: 'var(--muted)' }}>
+                                {isLoading ? (
+                                    'Chargement...'
+                                ) : (
+                                    <>
+                                        <p style={{ marginBottom: 16 }}>Aucune commande trouvée.</p>
+                                        <p style={{ fontSize: 13, marginBottom: 16 }}>Si les données ne s&apos;affichent pas après un rafraîchissement, le serveur peut être en démarrage. Cliquez <strong>Actualiser</strong> pour réessayer.</p>
+                                        <button onClick={loadOrders} className="btn primary" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                                            <IconRefresh /> Actualiser
+                                        </button>
+                                    </>
+                                )}
+                            </div>
+                        ) : (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                                {filteredOrders.map(order => (
+                                    <OrderCard
+                                        key={order.id}
+                                        order={order}
+                                        onStatusChange={handleStatusChange}
+                                        onBlacklist={handleBlacklist}
+                                        onShowConfirm={showConfirm}
+                                    />
+                                ))}
+                            </div>
+                        )}
+                    </>
             )}
 
-            {/* Users Tab */}
-            {activeTab === 'users' && canManageUsers && <UsersTab onShowConfirm={showConfirm} />}
+                    {/* Users Tab */}
+                    {activeTab === 'users' && canManageUsers && <UsersTab onShowConfirm={showConfirm} />}
 
-            {/* Menu Tab */}
-            {activeTab === 'menu' && canManageMenu && <MenuTab onShowConfirm={showConfirm} />}
+                    {/* Menu Tab */}
+                    {activeTab === 'menu' && canManageMenu && <MenuTab onShowConfirm={showConfirm} />}
 
-            {/* Reservations Tab */}
-            {activeTab === 'reservations' && canManageReservations && <ReservationsTab onShowConfirm={showConfirm} />}
+                    {/* Reservations Tab */}
+                    {activeTab === 'reservations' && canManageReservations && <ReservationsTab onShowConfirm={showConfirm} />}
 
-            {/* Messages Tab */}
-            {activeTab === 'messages' && canManageMessages && <MessagesTab onShowConfirm={showConfirm} />}
-        </div>
-    );
+                    {/* Messages Tab */}
+                    {activeTab === 'messages' && canManageMessages && <MessagesTab onShowConfirm={showConfirm} />}
+                </div>
+            );
 }
