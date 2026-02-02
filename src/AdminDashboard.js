@@ -1090,9 +1090,6 @@ function MessagesTab({ onShowConfirm }) {
                             </p>
 
                             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                                <a href={`mailto:${msg.contact}`} className="btn" style={{
-                                    textDecoration: 'none', padding: '6px 12px', fontSize: 13
-                                }}>Répondre</a>
                                 {!msg.is_read && (
                                     <button onClick={() => handleMarkRead(msg)} style={{
                                         padding: '6px 12px', background: 'var(--card)', border: '1px solid var(--border)',
