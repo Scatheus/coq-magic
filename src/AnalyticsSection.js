@@ -17,9 +17,7 @@ export default function AnalyticsSection() {
     const [chartData, setChartData] = useState([]);
     const [topSeller, setTopSeller] = useState(null);
 
-    useEffect(() => {
-        fetchAnalytics();
-    }, [fetchAnalytics]);
+
 
     const fetchAnalytics = useCallback(async () => {
         setLoading(true);
@@ -77,6 +75,10 @@ export default function AnalyticsSection() {
             setLoading(false);
         }
     }, [timeRange]);
+
+    useEffect(() => {
+        fetchAnalytics();
+    }, [fetchAnalytics]);
 
     const downloadReport = () => {
         if (chartData.length === 0) return;
