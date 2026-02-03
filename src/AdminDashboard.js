@@ -412,7 +412,7 @@ function OrderCard({ order, onStatusChange, onBlacklist, onShowConfirm }) {
                     </div>
                 </div>
                 <div style={{ textAlign: 'right' }}>
-                    <div style={{ color: 'var(--accent)', fontSize: 20, fontWeight: 700 }}>{order.total} DH</div>
+                    <div style={{ color: 'var(--accent)', fontSize: 20, fontWeight: 700 }}>{order.total ?? 0} DH</div>
                     <div style={{ color: 'var(--muted)', fontSize: 12 }}>{order.items?.length || 0} article(s)</div>
                 </div>
             </div>
@@ -448,7 +448,7 @@ function OrderCard({ order, onStatusChange, onBlacklist, onShowConfirm }) {
                         {(order.items || []).map((item, idx) => (
                             <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', fontSize: 13 }}>
                                 <span style={{ color: 'var(--text)' }}>{item.qty}x {item.title || item.name}</span>
-                                <span style={{ color: 'var(--muted)' }}>{item.price * item.qty} DH</span>
+                                <span style={{ color: 'var(--muted)' }}>{(item.price || 0) * (item.qty || 1)} DH</span>
                             </div>
                         ))}
                     </div>

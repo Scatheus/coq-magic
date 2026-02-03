@@ -6,6 +6,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useOrder } from './OrderContext';
+import { useAuth } from './AuthContext';
 
 // Professional SVGs (No Emojis)
 function IconPhone() {
@@ -26,6 +27,7 @@ function IconArrowLeft() {
 
 export default function CheckoutPage() {
     const navigate = useNavigate();
+    const { user } = useAuth();
     const {
         cart,
         subtotal,
@@ -91,7 +93,7 @@ export default function CheckoutPage() {
     const handleConfirm = async () => {
         if (isLoading) return;
 
-        const order = await placeOrder(customerName);
+        const order = await placeOrder(customerName, user?.id);
         if (order) {
             // Order saved - staff will call customer to confirm
             setStep(3);

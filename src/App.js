@@ -29,6 +29,7 @@ Design notes: CSS is injected from JS so no extra files are needed. Replace asse
 
 import React, { useEffect, useState, useMemo } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, useNavigate, useParams, useLocation } from 'react-router-dom';
+import { useGoogleReCaptcha } from 'react-google-recaptcha-v3';
 import { OrderProvider, useOrder } from './OrderContext';
 import { AuthProvider, useAuth } from './AuthContext';
 import CheckoutPage from './CheckoutPage';
@@ -38,6 +39,7 @@ import SignUpPage from './SignUpPage';
 import ProtectedRoute from './ProtectedRoute';
 import AccountPage from './AccountPage';
 import PasswordGate from './PasswordGate';
+import { submitContactWithRecaptcha, isSupabaseConfigured } from './supabaseClient';
 
 // ---------- Styling injection (keeps file portable) ----------
 const INJECT_CSS = `
@@ -1350,8 +1352,8 @@ function ProductPage() {
                 <label style={{ display: 'block', color: 'var(--text)', fontWeight: 700, marginBottom: '8px' }}>Quantité</label>
                 <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
                   <button className="btn" onClick={() => setQty(Math.max(1, qty - 1))} style={{ width: '48px', height: '48px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', fontWeight: 900 }}>−</button>
-                  <input type="number" value={qty} min={1} onChange={e => setQty(parseInt(e.target.value || 1))} style={{ width: '100px', padding: '12px', borderRadius: '10px', border: '2px solid var(--border)', background: 'var(--luxury-dark)', color: 'var(--text)', textAlign: 'center', fontWeight: 700, fontSize: '16px' }} />
-                  <button className="btn" onClick={() => setQty(qty + 1)} style={{ width: '48px', height: '48px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', fontWeight: 900 }}>+</button>
+                  <input type="number" value={qty} min={1} max={99} onChange={e => setQty(Math.max(1, Math.min(99, parseInt(e.target.value, 10) || 1)))} style={{ width: '100px', padding: '12px', borderRadius: '10px', border: '2px solid var(--border)', background: 'var(--luxury-dark)', color: 'var(--text)', textAlign: 'center', fontWeight: 700, fontSize: '16px' }} />
+                  <button className="btn" onClick={() => setQty(Math.min(99, qty + 1))} style={{ width: '48px', height: '48px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', fontWeight: 900 }}>+</button>
                 </div>
               </div>
 
@@ -1379,10 +1381,10 @@ function ProductPage() {
 
 // ---------- Cart Page (Refactored to use OrderContext) ----------
 function CartPage() {
-  const { cart, updateQuantity, removeFromCart } = useOrder();
+  const { cart, updateQuantity, removeFromCart, subtotal, total } = useOrder();
 
-  // Calculate totals
-  const total = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  // Use OrderContext totals for consistency with Checkout
+  const tax = Math.round(subtotal * 0.1);
 
   const inc = (id) => {
     const item = cart.find(i => i.id === id);
@@ -1438,15 +1440,15 @@ function CartPage() {
               <>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px', paddingBottom: '12px', borderBottom: '1px solid var(--border)' }}>
                   <span style={{ color: 'var(--muted)' }}>Sous-total</span>
-                  <span style={{ color: 'var(--text)', fontWeight: 600 }}>{total.toLocaleString()} DH</span>
+                  <span style={{ color: 'var(--text)', fontWeight: 600 }}>{subtotal.toLocaleString()} DH</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px', paddingBottom: '12px', borderBottom: '1px solid var(--border)' }}>
                   <span style={{ color: 'var(--muted)' }}>Taxes (10%)</span>
-                  <span style={{ color: 'var(--text)', fontWeight: 600 }}>{Math.round(total * 0.1).toLocaleString()} DH</span>
+                  <span style={{ color: 'var(--text)', fontWeight: 600 }}>{tax.toLocaleString()} DH</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '24px', fontSize: '18px' }}>
                   <span style={{ color: 'var(--accent)', fontWeight: 900 }}>Total</span>
-                  <span style={{ color: 'var(--accent)', fontWeight: 900 }}>{Math.round(total * 1.1).toLocaleString()} DH</span>
+                  <span style={{ color: 'var(--accent)', fontWeight: 900 }}>{total.toLocaleString()} DH</span>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <Link to="/checkout" className="btn primary" style={{ width: '100%', padding: '14px', textAlign: 'center', textDecoration: 'none' }}>Procéder au Paiement</Link>
@@ -1470,6 +1472,7 @@ function CartPage() {
 function ReservePage() {
   const [reservations, setReservations] = useState([]); // Session-only history
   const [form, setForm] = useState({ name: '', phone: '', date: '', time: '', guests: '2', notes: '' });
+  const [lastReservation, setLastReservation] = useState(null); // Store submitted values for success modal
   const [showModal, setShowModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -1486,9 +1489,11 @@ function ReservePage() {
       const result = await createReservation(form);
 
       if (result.success) {
-        setReservations([...reservations, { ...form, id: result.reservation?.id || Date.now(), created: new Date().toISOString() }]);
-        setShowModal(true);
+        const savedReservation = { ...form, id: result.reservation?.id || Date.now(), created: new Date().toISOString() };
+        setReservations([...reservations, savedReservation]);
+        setLastReservation({ date: form.date, time: form.time, guests: form.guests }); // Store for modal before reset
         setForm({ name: '', phone: '', date: '', time: '', guests: '2', notes: '' });
+        setShowModal(true);
       } else {
         alert('Erreur: ' + (result.error || 'Impossible de créer la réservation'));
       }
@@ -1536,8 +1541,8 @@ function ReservePage() {
       <Modal
         isOpen={showModal}
         title={<span style={{ display: 'flex', alignItems: 'center', gap: 10 }}><IconCheck /> Réservation Confirmée</span>}
-        message={`Votre table pour ${form.guests} a été réservée pour ${form.date} à ${form.time}. Nous avons hâte de vous accueillir!`}
-        onClose={() => setShowModal(false)}
+        message={lastReservation ? `Votre table pour ${lastReservation.guests} a été réservée pour ${lastReservation.date} à ${lastReservation.time}. Nous avons hâte de vous accueillir!` : 'Votre réservation a été envoyée. Nous avons hâte de vous accueillir!'}
+        onClose={() => { setShowModal(false); setLastReservation(null); }}
       />
     </div>
   )
@@ -1548,18 +1553,25 @@ function ContactPage() {
   const [form, setForm] = useState({ name: '', contact: '', msg: '' });
   const [showModal, setShowModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const { executeRecaptcha } = useGoogleReCaptcha();
 
   const submit = async e => {
     e.preventDefault();
     if (!form.name || !form.contact || !form.msg) {
       alert('Veuillez remplir tous les champs');
-      return
+      return;
     }
 
     setIsSubmitting(true);
     try {
-      const { createContactMessage } = await import('./supabaseClient');
-      const result = await createContactMessage(form);
+      let result;
+      if (executeRecaptcha && isSupabaseConfigured()) {
+        const token = await executeRecaptcha('contact');
+        result = await submitContactWithRecaptcha(token, form);
+      } else {
+        const { createContactMessage } = await import('./supabaseClient');
+        result = await createContactMessage(form);
+      }
 
       if (result.success) {
         setMessages([...messages, { ...form, id: result.message?.id || Date.now(), created: new Date().toISOString() }]);

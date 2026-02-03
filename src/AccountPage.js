@@ -6,6 +6,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext';
+import { getOrdersByCustomerPhone, getOrdersByUserId, isSupabaseConfigured } from './supabaseClient';
 
 // SVG Icons
 function IconUser() {
@@ -79,12 +80,30 @@ export default function AccountPage() {
     const { user, profile, signOut, loading, hasRole } = useAuth();
     const [orders, setOrders] = useState([]);
 
-    // Load orders from localStorage (in production, fetch from Supabase)
+    // Load orders: by user_id (logged-in), then by profile phone, then localStorage fallback
     useEffect(() => {
-        const savedOrders = JSON.parse(localStorage.getItem('coq_orders') || '[]');
-        // Filter to user's orders if we have phone tracking
-        setOrders(savedOrders.slice(-10).reverse()); // Show last 10 orders
-    }, []);
+        let cancelled = false;
+        async function load() {
+            if (user?.id && isSupabaseConfigured()) {
+                const res = await getOrdersByUserId(user.id);
+                if (!cancelled && res.success) {
+                    setOrders(res.orders || []);
+                    return;
+                }
+            }
+            if (profile?.phone && isSupabaseConfigured()) {
+                const res = await getOrdersByCustomerPhone(profile.phone);
+                if (!cancelled && res.success) {
+                    setOrders(res.orders || []);
+                    return;
+                }
+            }
+            const savedOrders = JSON.parse(localStorage.getItem('coq_orders') || '[]');
+            if (!cancelled) setOrders(savedOrders.slice(-10).reverse());
+        }
+        load();
+        return () => { cancelled = true; };
+    }, [user?.id, profile?.phone]);
 
     // Inject styles
     useEffect(() => {
@@ -210,7 +229,11 @@ export default function AccountPage() {
                 {/* Order History */}
                 <div className="account-section">
                     <h2><IconOrder /> Mes Commandes Récentes</h2>
-                    {orders.length === 0 ? (
+                    {ordersLoading ? (
+                        <div className="orders-empty">
+                            <p>Chargement des commandes...</p>
+                        </div>
+                    ) : orders.length === 0 ? (
                         <div className="orders-empty">
                             <p>Aucune commande pour le moment</p>
                             <Link to="/menu" className="btn primary" style={{ marginTop: 16, display: 'inline-block', textDecoration: 'none', padding: '12px 24px' }}>
@@ -221,10 +244,10 @@ export default function AccountPage() {
                         orders.map((order, idx) => (
                             <div key={order.id || idx} className="order-item">
                                 <div className="order-item-info">
-                                    <h4>{order.id || `Commande #${idx + 1}`}</h4>
+                                    <h4>{order.order_number || order.id || `Commande #${idx + 1}`}</h4>
                                     <p>
                                         {order.items?.length || 0} article{(order.items?.length || 0) > 1 ? 's' : ''} •
-                                        {order.created ? new Date(order.created).toLocaleDateString('fr-FR') : 'Date inconnue'}
+                                        {order.created_at ? new Date(order.created_at).toLocaleDateString('fr-FR') : order.created ? new Date(order.created).toLocaleDateString('fr-FR') : 'Date inconnue'}
                                     </p>
                                     <span className={`order-status ${getStatusClass(order.status)}`}>
                                         {getStatusLabel(order.status || 'pending')}

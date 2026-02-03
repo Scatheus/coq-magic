@@ -8,11 +8,7 @@ import {
     createOrder,
     isCustomerBlacklisted,
     getOrCreateCustomer,
-    generateOTP,
-    storeOTP,
-    verifyOTP,
-    isSupabaseConfigured,
-    formatMoroccanPhone
+    isSupabaseConfigured
 } from './supabaseClient';
 
 // Create context
@@ -56,12 +52,8 @@ export function OrderProvider({ children }) {
     const [orderNotes, setOrderNotes] = useState('');
     const [lastOrder, setLastOrder] = useState(null);
 
-    // Phone verification state
+    // Phone state (simple)
     const [phoneNumber, setPhoneNumber] = useState('');
-    const [otpCode, setOtpCode] = useState('');
-    const [otpSent, setOtpSent] = useState(false);
-    const [isVerifying, setIsVerifying] = useState(false);
-    const [verificationError, setVerificationError] = useState('');
 
     // Loading states
     const [isLoading, setIsLoading] = useState(false);
@@ -126,101 +118,10 @@ export function OrderProvider({ children }) {
     const minOrder = 50;
     const meetsMinimum = subtotal >= minOrder;
 
-    // Phone verification functions
-    const sendOTP = useCallback(async () => {
-        if (!phoneNumber || phoneNumber.length < 9) {
-            setVerificationError('Veuillez entrer un numéro de téléphone valide');
-            return false;
-        }
 
-        setIsVerifying(true);
-        setVerificationError('');
 
-        try {
-            const formattedPhone = formatMoroccanPhone(phoneNumber);
-
-            // Check if blacklisted
-            const isBlacklisted = await isCustomerBlacklisted(formattedPhone);
-            if (isBlacklisted) {
-                setVerificationError('Ce numéro ne peut pas passer de commande. Contactez le restaurant.');
-                setIsVerifying(false);
-                return false;
-            }
-
-            // Generate and store OTP
-            const code = generateOTP();
-
-            if (isSupabaseConfigured()) {
-                await storeOTP(formattedPhone, code);
-            }
-
-            // In production, you would send this via SMS/WhatsApp
-            // For now, we'll show it in an alert (REMOVE IN PRODUCTION!)
-            console.log('OTP Code:', code);
-            alert(`📱 Code de vérification: ${code}\n\n(En production, ce code sera envoyé par WhatsApp)`);
-
-            setOtpSent(true);
-            setIsVerifying(false);
-            return true;
-        } catch (err) {
-            setVerificationError('Erreur lors de l\'envoi du code. Réessayez.');
-            setIsVerifying(false);
-            return false;
-        }
-    }, [phoneNumber]);
-
-    const verifyPhone = useCallback(async () => {
-        if (!otpCode || otpCode.length !== 6) {
-            setVerificationError('Veuillez entrer le code à 6 chiffres');
-            return false;
-        }
-
-        setIsVerifying(true);
-        setVerificationError('');
-
-        try {
-            const formattedPhone = formatMoroccanPhone(phoneNumber);
-
-            let isValid = true;
-            if (isSupabaseConfigured()) {
-                const result = await verifyOTP(formattedPhone, otpCode);
-                isValid = result.valid;
-            }
-
-            if (isValid) {
-                // Get or create customer
-                const customerResult = await getOrCreateCustomer(formattedPhone);
-                if (customerResult.success) {
-                    setCustomer({
-                        ...customerResult.customer,
-                        phone: formattedPhone,
-                        is_verified: true
-                    });
-                } else {
-                    // Fallback for non-Supabase
-                    setCustomer({
-                        phone: formattedPhone,
-                        is_verified: true
-                    });
-                }
-
-                setCheckoutStep('address');
-                setIsVerifying(false);
-                return true;
-            } else {
-                setVerificationError('Code incorrect. Réessayez.');
-                setIsVerifying(false);
-                return false;
-            }
-        } catch (err) {
-            setVerificationError('Erreur de vérification. Réessayez.');
-            setIsVerifying(false);
-            return false;
-        }
-    }, [phoneNumber, otpCode]);
-
-    // Place order
-    const placeOrder = useCallback(async (customerName) => {
+    // Place order (optional userId links order to logged-in account for order history)
+    const placeOrder = useCallback(async (customerName, userId = null) => {
         if (!meetsMinimum) {
             setError(`Commande minimum: ${minOrder} DH`);
             return null;
@@ -256,7 +157,8 @@ export function OrderProvider({ children }) {
                 deliveryFee: deliveryFee,
                 total: total,
                 paymentMethod: 'COD',
-                notes: orderNotes
+                notes: orderNotes,
+                userId: userId || null
             };
 
             let order;
@@ -277,10 +179,12 @@ export function OrderProvider({ children }) {
                 } catch (supabaseError) {
                     // Fallback to localStorage if Supabase fails/times out
                     console.warn('Supabase order failed, using localStorage:', supabaseError.message);
+                    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+                    const random = Math.random().toString(36).substring(2, 6).toUpperCase();
                     order = {
                         ...orderData,
                         id: `local-${Date.now()}`,
-                        order_number: `COQ-${Date.now().toString(36).toUpperCase()}`,
+                        order_number: `COQ-${today}-${random}`,
                         status: 'pending',
                         created_at: new Date().toISOString()
                     };
@@ -290,10 +194,12 @@ export function OrderProvider({ children }) {
                 }
             } else {
                 // Fallback for local testing
+                const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+                const random = Math.random().toString(36).substring(2, 6).toUpperCase();
                 order = {
                     ...orderData,
                     id: `local-${Date.now()}`,
-                    order_number: `COQ-${Date.now().toString(36).toUpperCase()}`,
+                    order_number: `COQ-${today}-${random}`,
                     status: 'pending',
                     created_at: new Date().toISOString()
                 };
@@ -324,9 +230,6 @@ export function OrderProvider({ children }) {
         setDeliveryAddress('');
         setOrderNotes('');
         setPhoneNumber('');
-        setOtpCode('');
-        setOtpSent(false);
-        setVerificationError('');
         setError(null);
     }, []);
 
@@ -361,16 +264,9 @@ export function OrderProvider({ children }) {
         orderNotes,
         setOrderNotes,
 
-        // Phone verification
+        // Phone
         phoneNumber,
         setPhoneNumber,
-        otpCode,
-        setOtpCode,
-        otpSent,
-        sendOTP,
-        verifyPhone,
-        isVerifying,
-        verificationError,
 
         // Order
         placeOrder,

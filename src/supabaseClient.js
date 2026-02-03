@@ -19,7 +19,7 @@ import { createClient } from '@supabase/supabase-js';
 
 // TODO: Replace these with your Supabase project credentials
 // You get these from: https://supabase.com/dashboard/project/YOUR_PROJECT/settings/api
-const SUPABASE_URL = process.env.REACT_APP_SUPABASE_URL || 'YOUR_SUPABASE_URL';
+export const SUPABASE_URL = process.env.REACT_APP_SUPABASE_URL || 'YOUR_SUPABASE_URL';
 const SUPABASE_ANON_KEY = process.env.REACT_APP_SUPABASE_ANON_KEY || 'YOUR_SUPABASE_ANON_KEY';
 
 // Create and export the Supabase client with explicit auth options for session persistence
@@ -69,7 +69,8 @@ export async function createOrder(orderData) {
                 total: orderData.total,
                 payment_method: orderData.paymentMethod || 'COD',
                 notes: orderData.notes || '',
-                status: 'pending'
+                status: 'pending',
+                user_id: orderData.userId || null
             }])
             .select()
             .single();
@@ -182,6 +183,56 @@ export async function getOrderByNumber(orderNumber) {
     } catch (error) {
         console.error('Error fetching order:', error);
         return { success: false, error: error.message };
+    }
+}
+
+/**
+ * Get orders by customer phone (for account page - user's order history)
+ * @param {string} phone - Customer phone (raw or formatted)
+ * @returns {Object} List of orders
+ */
+export async function getOrdersByCustomerPhone(phone) {
+    try {
+        if (!phone || String(phone).replace(/\D/g, '').length < 9) {
+            return { success: true, orders: [] };
+        }
+        const formatted = formatMoroccanPhone(phone);
+        const digits = formatted.replace(/\D/g, '').slice(-9); // Last 9 digits for alternative formats
+
+        const { data, error } = await supabase
+            .from('orders')
+            .select('*')
+            .or(`customer_phone.eq.${formatted},customer_phone.eq.+212${digits},customer_phone.eq.0${digits},customer_phone.eq.${digits}`)
+            .order('created_at', { ascending: false })
+            .limit(20);
+
+        if (error) throw error;
+        return { success: true, orders: data || [] };
+    } catch (error) {
+        console.error('Error fetching orders by phone:', error);
+        return { success: false, error: error.message, orders: [] };
+    }
+}
+
+/**
+ * Get orders by user_id (for account page when user is logged in)
+ * @param {string} userId - Auth user UUID
+ * @returns {Object} List of orders
+ */
+export async function getOrdersByUserId(userId) {
+    try {
+        if (!userId) return { success: true, orders: [] };
+        const { data, error } = await supabase
+            .from('orders')
+            .select('*')
+            .eq('user_id', userId)
+            .order('created_at', { ascending: false })
+            .limit(20);
+        if (error) throw error;
+        return { success: true, orders: data || [] };
+    } catch (error) {
+        console.error('Error fetching orders by user_id:', error);
+        return { success: false, error: error.message, orders: [] };
     }
 }
 
@@ -642,7 +693,33 @@ export async function updateReservationStatus(id, status) {
 // ================== CONTACT MESSAGE FUNCTIONS ==================
 
 /**
- * Create a new contact message
+ * Submit contact form with reCAPTCHA v3 token (calls Edge Function that verifies then inserts)
+ * Use this when REACT_APP_RECAPTCHA_SITE_KEY is set to prevent spam.
+ */
+export async function submitContactWithRecaptcha(token, msg) {
+    try {
+        const url = `${SUPABASE_URL}/functions/v1/contact-with-recaptcha`;
+        const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                token,
+                name: msg.name,
+                contact: msg.contact,
+                msg: msg.msg || msg.message
+            })
+        });
+        const data = await res.json();
+        if (!res.ok) return { success: false, error: data.error || 'Erreur serveur' };
+        return { success: true, message: data.message };
+    } catch (error) {
+        console.error('Error submitting contact with reCAPTCHA:', error);
+        return { success: false, error: error.message };
+    }
+}
+
+/**
+ * Create a new contact message (direct insert - use when reCAPTCHA Edge Function not used)
  * @param {Object} msg - Message details
  */
 export async function createContactMessage(msg) {

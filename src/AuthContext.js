@@ -9,7 +9,7 @@
 */
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { supabase, isSupabaseConfigured } from './supabaseClient';
+import { supabase, isSupabaseConfigured, SUPABASE_URL } from './supabaseClient';
 
 const AuthContext = createContext(null);
 
@@ -46,24 +46,6 @@ export function AuthProvider({ children }) {
 
         const initAuth = async () => {
             try {
-                // STEP 1: Check for demo accounts first
-                const savedAuth = localStorage.getItem('coq_auth');
-                if (savedAuth && isMounted) {
-                    try {
-                        const parsed = JSON.parse(savedAuth);
-                        if (parsed.user?.id?.startsWith('demo-')) {
-                            console.log('Restoring demo session:', parsed.user.email);
-                            setUser(parsed.user);
-                            setProfile(parsed.profile);
-                            setLoading(false);
-                            return; // Demo session restored, skip Supabase
-                        }
-                    } catch (e) {
-                        console.error('Failed to parse saved auth:', e);
-                        localStorage.removeItem('coq_auth');
-                    }
-                }
-
                 if (!isSupabaseConfigured()) {
                     setLoading(false);
                     return;
@@ -252,19 +234,7 @@ export function AuthProvider({ children }) {
         setError(null);
         try {
             if (!isSupabaseConfigured()) {
-                // Demo mode signup
-                const demoUser = { id: `demo-${Date.now()}`, email };
-                const demoProfile = {
-                    id: demoUser.id,
-                    email,
-                    full_name: fullName,
-                    phone,
-                    role: 'client'
-                };
-                setUser(demoUser);
-                setProfile(demoProfile);
-                localStorage.setItem('coq_auth', JSON.stringify({ user: demoUser, profile: demoProfile }));
-                return { success: true };
+                throw new Error('Supabase is not configured');
             }
 
             const { data, error } = await supabase.auth.signUp({
@@ -304,48 +274,18 @@ export function AuthProvider({ children }) {
         }
     };
 
-    // Demo accounts for testing (works without Supabase)
-    const DEMO_ACCOUNTS = {
-        'admin@coqmagic.ma': { password: 'admin123', role: 'admin', name: 'Admin Test' },
-        'manager@coqmagic.ma': { password: 'manager123', role: 'manager', name: 'Manager Test' },
-        'equipier@coqmagic.ma': { password: 'equipier123', role: 'equipier', name: 'Équipier Test' },
-        'client@coqmagic.ma': { password: 'client123', role: 'client', name: 'Client Test' }
-    };
-
-    // Sign in with email/password
+    // Sign in with email/password (demo accounts removed for production)
     const signIn = async (email, password) => {
         setError(null);
-
-        // Check for demo accounts first (works offline)
-        const demoAccount = DEMO_ACCOUNTS[email.toLowerCase()];
-        if (demoAccount && password === demoAccount.password) {
-            const demoUser = { id: `demo-${email}`, email };
-            const demoProfile = {
-                id: demoUser.id,
-                email,
-                role: demoAccount.role,
-                full_name: demoAccount.name
-            };
-            setUser(demoUser);
-            setProfile(demoProfile);
-            localStorage.setItem('coq_auth', JSON.stringify({ user: demoUser, profile: demoProfile }));
-            console.log(`Demo login: ${email} as ${demoAccount.role}`);
-            return { success: true, user: demoUser };
-        }
-
         try {
-            // Add 10 second timeout to prevent hanging forever
+            if (!isSupabaseConfigured()) {
+                throw new Error('Supabase is not configured');
+            }
             const timeoutPromise = new Promise((_, reject) =>
                 setTimeout(() => reject(new Error('Connexion timeout - Supabase ne répond pas. Vérifiez votre connexion internet ou si le projet Supabase est actif.')), 10000)
             );
-
-            const signInPromise = supabase.auth.signInWithPassword({
-                email,
-                password
-            });
-
+            const signInPromise = supabase.auth.signInWithPassword({ email, password });
             const { data, error } = await Promise.race([signInPromise, timeoutPromise]);
-
             if (error) throw error;
             return { success: true, user: data.user };
         } catch (err) {
@@ -380,175 +320,151 @@ export function AuthProvider({ children }) {
 
     // Sign out
     const signOut = async () => {
-        try {
-            // Clear React state first
-            setUser(null);
-            setProfile(null);
+    try {
+        // Clear React state first
+        setUser(null);
+        setProfile(null);
 
-            if (isSupabaseConfigured()) {
-                // Sign out from Supabase
-                await supabase.auth.signOut();
+        if (isSupabaseConfigured()) {
+            // Sign out from Supabase
+            await supabase.auth.signOut();
 
-                // Force clear ALL Supabase-related localStorage items
-                // This ensures no session data persists
-                const keysToRemove = [];
-                for (let i = 0; i < localStorage.length; i++) {
-                    const key = localStorage.key(i);
-                    if (key && (key.includes('supabase') || key.includes('sb-'))) {
-                        keysToRemove.push(key);
-                    }
+            // Force clear ALL Supabase-related localStorage items
+            // This ensures no session data persists
+            const keysToRemove = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const key = localStorage.key(i);
+                if (key && (key.includes('supabase') || key.includes('sb-'))) {
+                    keysToRemove.push(key);
                 }
-                keysToRemove.forEach(key => localStorage.removeItem(key));
             }
-
-            // Also clear our custom auth storage
-            localStorage.removeItem('coq_auth');
-            localStorage.removeItem('coq_profile');
-
-            return { success: true };
-        } catch (err) {
-            console.error('Logout error:', err);
-            // Force local cleanup anyway
-            setUser(null);
-            setProfile(null);
-            localStorage.removeItem('coq_auth');
-            localStorage.removeItem('coq_profile');
-            return { success: true };
-        }
-    };
-
-    // Check if user has required role
-    const hasRole = (requiredRole) => {
-        if (!profile) return false;
-        const userLevel = ROLE_HIERARCHY[profile.role] || 0;
-        const requiredLevel = ROLE_HIERARCHY[requiredRole] || 0;
-        return userLevel >= requiredLevel;
-    };
-
-    // Check exact role match
-    const isRole = (role) => {
-        return profile?.role === role;
-    };
-
-    // Get role display name
-    const getRoleDisplayName = (role) => {
-        const names = {
-            admin: 'Administrateur',
-            manager: 'Gérant',
-            equipier: 'Équipier',
-            client: 'Client'
-        };
-        return names[role] || role;
-    };
-
-    // Create staff member (admin only)
-    const createStaffMember = async (email, password, fullName, role, branch = null) => {
-        if (!hasRole('admin')) {
-            return { success: false, error: 'Permission refusée' };
+            keysToRemove.forEach(key => localStorage.removeItem(key));
         }
 
-        try {
-            if (!isSupabaseConfigured()) {
-                // Demo mode
-                const demoUsers = JSON.parse(localStorage.getItem('coq_demo_users') || '[]');
-                const newUser = { id: `staff-${Date.now()}`, email };
-                const newProfile = {
-                    id: newUser.id,
-                    email,
-                    full_name: fullName,
-                    role,
-                    branch,
-                    is_active: true
-                };
-                demoUsers.push({ email, password, user: newUser, profile: newProfile });
-                localStorage.setItem('coq_demo_users', JSON.stringify(demoUsers));
-                return { success: true, profile: newProfile };
-            }
+        // Also clear our custom auth storage
+        // Also clear our custom auth storage
+        localStorage.removeItem('coq_profile');
 
-            // Create auth user
-            const { data: authData, error: authError } = await supabase.auth.admin.createUser({
-                email,
-                password,
-                email_confirm: true
-            });
+        return { success: true };
+    } catch (err) {
+        console.error('Logout error:', err);
+        // Force local cleanup anyway
+        setUser(null);
+        setProfile(null);
+        localStorage.removeItem('coq_profile');
+        return { success: true };
+    }
+};
 
-            if (authError) throw authError;
+// Check if user has required role
+const hasRole = (requiredRole) => {
+    if (!profile) return false;
+    const userLevel = ROLE_HIERARCHY[profile.role] || 0;
+    const requiredLevel = ROLE_HIERARCHY[requiredRole] || 0;
+    return userLevel >= requiredLevel;
+};
 
-            // Create profile with role
-            const { data: profileData, error: profileError } = await supabase
-                .from('user_profiles')
-                .insert([{
-                    id: authData.user.id,
-                    email,
-                    full_name: fullName,
-                    role,
-                    branch,
-                    is_active: true
-                }])
-                .select()
-                .single();
+// Check exact role match
+const isRole = (role) => {
+    return profile?.role === role;
+};
 
-            if (profileError) throw profileError;
-
-            return { success: true, profile: profileData };
-        } catch (err) {
-            return { success: false, error: err.message };
-        }
+// Get role display name
+const getRoleDisplayName = (role) => {
+    const names = {
+        admin: 'Administrateur',
+        manager: 'Gérant',
+        equipier: 'Équipier',
+        client: 'Client'
     };
+    return names[role] || role;
+};
 
-    // Get all staff members (admin/manager only)
-    const getStaffMembers = async () => {
-        if (!hasRole('manager')) {
-            return { success: false, error: 'Permission refusée' };
+// Create staff member (admin only) via Edge Function so service_role stays server-side
+const createStaffMember = async (email, password, fullName, role, branch = null) => {
+    if (!hasRole('admin')) {
+        return { success: false, error: 'Permission refusée' };
+    }
+
+    try {
+        if (!isSupabaseConfigured()) {
+            throw new Error('Supabase not configured');
         }
 
-        try {
-            if (!isSupabaseConfigured()) {
-                const demoUsers = JSON.parse(localStorage.getItem('coq_demo_users') || '[]');
-                const staff = demoUsers
-                    .filter(u => ['admin', 'manager', 'equipier'].includes(u.profile?.role))
-                    .map(u => u.profile);
-                return { success: true, staff };
-            }
-
-            const { data, error } = await supabase
-                .from('user_profiles')
-                .select('*')
-                .in('role', ['admin', 'manager', 'equipier'])
-                .order('created_at', { ascending: false });
-
-            if (error) throw error;
-            return { success: true, staff: data };
-        } catch (err) {
-            return { success: false, error: err.message };
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.access_token) {
+            return { success: false, error: 'Veuillez vous reconnecter' };
         }
-    };
 
-    const value = {
-        user,
-        profile,
-        loading,
-        error,
-        sessionReady, // True when Supabase session is valid for API calls
-        isAuthenticated: !!user,
-        signUp,
-        signIn,
-        signInWithGoogle,
-        signOut,
-        hasRole,
-        isRole,
-        getRoleDisplayName,
-        createStaffMember,
-        getStaffMembers,
-        setError,
-        clearError
-    };
+        const url = `${SUPABASE_URL}/functions/v1/create-staff`;
+        const res = await fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${session.access_token}`
+            },
+            body: JSON.stringify({ email, password, fullName, role, branch: branch || null })
+        });
+        const data = await res.json();
 
-    return (
-        <AuthContext.Provider value={value}>
-            {children}
-        </AuthContext.Provider>
-    );
+        if (!res.ok) {
+            return { success: false, error: data.error || 'Erreur serveur' };
+        }
+        return { success: true, profile: data.profile };
+    } catch (err) {
+        return { success: false, error: err.message };
+    }
+};
+
+// Get all staff members (admin/manager only)
+const getStaffMembers = async () => {
+    if (!hasRole('manager')) {
+        return { success: false, error: 'Permission refusée' };
+    }
+
+    try {
+        if (!isSupabaseConfigured()) {
+            throw new Error('Supabase not configured');
+        }
+
+        const { data, error } = await supabase
+            .from('user_profiles')
+            .select('*')
+            .in('role', ['admin', 'manager', 'equipier'])
+            .order('created_at', { ascending: false });
+
+        if (error) throw error;
+        return { success: true, staff: data };
+    } catch (err) {
+        return { success: false, error: err.message };
+    }
+};
+
+const value = {
+    user,
+    profile,
+    loading,
+    error,
+    sessionReady, // True when Supabase session is valid for API calls
+    isAuthenticated: !!user,
+    signUp,
+    signIn,
+    signInWithGoogle,
+    signOut,
+    hasRole,
+    isRole,
+    getRoleDisplayName,
+    createStaffMember,
+    getStaffMembers,
+    setError,
+    clearError
+};
+
+return (
+    <AuthContext.Provider value={value}>
+        {children}
+    </AuthContext.Provider>
+);
 }
 
 export function useAuth() {
