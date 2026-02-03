@@ -4,8 +4,10 @@
 */
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext';
+import PaginationControls from './PaginationControls';
+import toast, { Toaster } from 'react-hot-toast';
 import {
     supabase,
     updateOrderStatus,
@@ -23,6 +25,11 @@ import {
     getContactMessages,
     markMessageRead
 } from './supabaseClient';
+import AnalyticsSection from './AnalyticsSection';
+
+// 🎵 SON DE NOTIFICATION
+// Fichier personnalisé par l'utilisateur
+const NOTIFICATION_SOUND_URL = "/new-notification-014-363678.mp3";
 
 // Inject responsive CSS for mobile dashboard
 const DASHBOARD_CSS = `
@@ -224,6 +231,9 @@ const IconEdit = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="non
 const IconTrash = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>;
 const IconWhatsApp = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z" /></svg>;
 const IconEmail = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" /><polyline points="22,6 12,13 2,6" /></svg>;
+const IconChart = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>;
+const IconVolume = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>;
+const IconMute = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>;
 
 // Order status configuration
 const STATUS_CONFIG = {
@@ -503,15 +513,97 @@ function UsersTab({ onShowConfirm }) {
     const [users, setUsers] = useState([]);
     const [loading, setLoading] = useState(true);
 
+    // Pagination state
+    const [currentPage, setCurrentPage] = useState(1);
+    const [pageSize, setPageSize] = useState(20);
+    const [totalPages, setTotalPages] = useState(1);
+    const [totalItems, setTotalItems] = useState(0);
+
+    // Filter state: 'staff', 'clients', 'all'
+    const [roleFilter, setRoleFilter] = useState('staff');
+    const [searchTerm, setSearchTerm] = useState('');
+
+    const loadUsers = useCallback(async (page = currentPage, size = pageSize, filter = roleFilter, search = searchTerm) => {
+        setLoading(true);
+        try {
+            if (!isSupabaseConfigured()) {
+                setUsers([]);
+                return;
+            }
+
+            const from = (page - 1) * size;
+            const to = (page * size) - 1;
+
+            console.log('UsersTab: Loading users page', page, 'filter:', filter);
+
+            // Build query
+            let query = supabase
+                .from('user_profiles')
+                .select('*', { count: 'exact' })
+                .order('created_at', { ascending: false });
+
+            // Apply role filter
+            if (filter === 'staff') {
+                query = query.in('role', ['admin', 'manager', 'gerant', 'equipier']);
+            } else if (filter === 'clients') {
+                query = query.or('role.eq.client,role.is.null');
+            }
+            // 'all' = no filter
+
+            // Apply search filter (on email or full_name)
+            if (search.trim()) {
+                query = query.or(`email.ilike.%${search}%,full_name.ilike.%${search}%`);
+            }
+
+            // Apply pagination
+            query = query.range(from, to);
+
+            const { data, error, count } = await query;
+
+            if (error) {
+                console.error('UsersTab error:', error);
+                setUsers([]);
+                return;
+            }
+
+            setUsers(data || []);
+            setTotalItems(count || 0);
+            setTotalPages(count ? Math.ceil(count / size) : 1);
+
+            console.log('UsersTab: Loaded', data?.length, 'of', count, 'users');
+        } catch (e) {
+            console.error('UsersTab exception:', e);
+            setUsers([]);
+        } finally {
+            setLoading(false);
+        }
+    }, [currentPage, pageSize, roleFilter, searchTerm]);
+
     useEffect(() => {
         loadUsers();
-    }, []);
+    }, [loadUsers]);
 
-    const loadUsers = async () => {
-        setLoading(true);
-        const result = await getUsers();
-        setUsers(result.users || []);
-        setLoading(false);
+    // Handle page change
+    const handlePageChange = (newPage) => {
+        setCurrentPage(newPage);
+    };
+
+    // Handle page size change
+    const handlePageSizeChange = (newSize) => {
+        setPageSize(newSize);
+        setCurrentPage(1);
+    };
+
+    // Handle filter change
+    const handleFilterChange = (newFilter) => {
+        setRoleFilter(newFilter);
+        setCurrentPage(1); // Reset to page 1
+    };
+
+    // Handle search
+    const handleSearch = (e) => {
+        setSearchTerm(e.target.value);
+        setCurrentPage(1); // Reset to page 1
     };
 
     const handleRoleChange = (user, newRole) => {
@@ -526,21 +618,63 @@ function UsersTab({ onShowConfirm }) {
         });
     };
 
-    if (loading) {
-        return <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>Chargement des utilisateurs...</div>;
-    }
+    // Filter labels
+    const FILTER_LABELS = {
+        staff: 'Staff',
+        clients: 'Clients',
+        all: 'Tous les utilisateurs'
+    };
 
     return (
         <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-                <h3 style={{ color: 'var(--text)', margin: 0 }}>Utilisateurs ({users.length})</h3>
-                <button onClick={loadUsers} className="btn" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
+                <h3 style={{ color: 'var(--text)', margin: 0 }}>
+                    Utilisateurs <span style={{ color: 'var(--muted)', fontSize: 14 }}>({totalItems})</span>
+                </h3>
+                <button onClick={() => loadUsers()} className="btn" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <IconRefresh /> Actualiser
                 </button>
             </div>
 
-            {users.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>Aucun utilisateur trouvé</div>
+            {/* Filters Row */}
+            <div style={{ display: 'flex', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
+                {/* Role Filter Dropdown */}
+                <select
+                    value={roleFilter}
+                    onChange={(e) => handleFilterChange(e.target.value)}
+                    style={{
+                        padding: '10px 16px', background: 'var(--card)', color: 'var(--text)',
+                        border: '1px solid var(--border)', borderRadius: 8, fontSize: 14, minWidth: 180
+                    }}
+                >
+                    <option value="staff">Staff</option>
+                    <option value="clients">Clients</option>
+                    <option value="all">Tous les utilisateurs</option>
+                </select>
+
+                {/* Search Bar */}
+                <input
+                    type="text"
+                    placeholder="Rechercher par nom ou email..."
+                    value={searchTerm}
+                    onChange={handleSearch}
+                    style={{
+                        flex: 1, minWidth: 200, padding: '10px 16px', borderRadius: 8,
+                        background: 'var(--card)', border: '1px solid var(--border)',
+                        color: 'var(--text)', fontSize: 14
+                    }}
+                />
+            </div>
+
+            {/* Loading State */}
+            {loading ? (
+                <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>
+                    Chargement des utilisateurs...
+                </div>
+            ) : users.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>
+                    Aucun utilisateur trouvé pour "{FILTER_LABELS[roleFilter]}"
+                </div>
             ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                     {users.map(user => (
@@ -580,9 +714,21 @@ function UsersTab({ onShowConfirm }) {
                     ))}
                 </div>
             )}
+
+            {/* Pagination */}
+            <PaginationControls
+                currentPage={currentPage}
+                totalPages={totalPages}
+                pageSize={pageSize}
+                totalItems={totalItems}
+                onPageChange={handlePageChange}
+                onPageSizeChange={handlePageSizeChange}
+                isLoading={loading}
+            />
         </div>
     );
 }
+
 
 // ============== MENU TAB ==============
 function MenuTab({ onShowConfirm }) {
@@ -593,16 +739,57 @@ function MenuTab({ onShowConfirm }) {
     const [form, setForm] = useState({ title: '', description: '', price: '', category: '', image_url: '', is_featured: false });
     const [recModal, setRecModal] = useState({ show: false, pendingItem: null });
 
+    // Pagination state
+    const [currentPage, setCurrentPage] = useState(1);
+    const [pageSize, setPageSize] = useState(20);
+    const [totalPages, setTotalPages] = useState(1);
+    const [totalItems, setTotalItems] = useState(0);
+
+    const loadMenu = useCallback(async (page = currentPage, size = pageSize) => {
+        setLoading(true);
+        try {
+            if (!isSupabaseConfigured()) {
+                setItems([]);
+                return;
+            }
+
+            const from = (page - 1) * size;
+            const to = (page * size) - 1;
+
+            console.log('MenuTab: Loading page', page, 'range:', from, '-', to);
+
+            const { data, error, count } = await supabase
+                .from('menu_items')
+                .select('*', { count: 'estimated' })
+                .order('category', { ascending: true })
+                .order('title', { ascending: true })
+                .range(from, to);
+
+            if (error) {
+                console.error('MenuTab error:', error);
+                setItems([]);
+                return;
+            }
+
+            setItems(data || []);
+            setTotalItems(count || 0);
+            setTotalPages(count ? Math.ceil(count / size) : 1);
+
+            console.log('MenuTab: Loaded', data?.length, 'of', count, 'items');
+        } catch (e) {
+            console.error('MenuTab exception:', e);
+            setItems([]);
+        } finally {
+            setLoading(false);
+        }
+    }, [currentPage, pageSize]);
+
     useEffect(() => {
         loadMenu();
-    }, []);
+    }, [loadMenu]);
 
-    const loadMenu = async () => {
-        setLoading(true);
-        const result = await getMenuItems();
-        setItems(result.items || []);
-        setLoading(false);
-    };
+    const handlePageChange = (newPage) => setCurrentPage(newPage);
+    const handlePageSizeChange = (newSize) => { setPageSize(newSize); setCurrentPage(1); };
 
     const handleSubmit = async () => {
         if (!form.title || !form.price || !form.category) return;
@@ -691,13 +878,15 @@ function MenuTab({ onShowConfirm }) {
     return (
         <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
-                <h3 style={{ color: 'var(--text)', margin: 0 }}>Menu ({items.length} articles)</h3>
+                <h3 style={{ color: 'var(--text)', margin: 0 }}>
+                    Menu <span style={{ color: 'var(--muted)', fontSize: 14 }}>({totalItems} articles)</span>
+                </h3>
                 <div style={{ display: 'flex', gap: 12 }}>
                     <button onClick={() => { setEditItem(null); setForm({ title: '', description: '', price: '', category: '', image_url: '', is_featured: false }); setShowForm(true); }}
                         className="btn" style={{ background: 'var(--accent)', color: 'white', display: 'flex', alignItems: 'center', gap: 8 }}>
                         <IconPlus /> Ajouter
                     </button>
-                    <button onClick={loadMenu} className="btn" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <button onClick={() => loadMenu()} className="btn" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <IconRefresh /> Actualiser
                     </button>
                 </div>
@@ -907,6 +1096,17 @@ function MenuTab({ onShowConfirm }) {
                     </div>
                 </div>
             )}
+
+            {/* Pagination */}
+            <PaginationControls
+                currentPage={currentPage}
+                totalPages={totalPages}
+                pageSize={pageSize}
+                totalItems={totalItems}
+                onPageChange={handlePageChange}
+                onPageSizeChange={handlePageSizeChange}
+                isLoading={loading}
+            />
         </div>
     );
 }
@@ -935,26 +1135,56 @@ function ReservationsTab({ onShowConfirm }) {
     const [reservations, setReservations] = useState([]);
     const [loading, setLoading] = useState(true);
 
-    const loadReservations = useCallback(async () => {
+    // Pagination state
+    const [currentPage, setCurrentPage] = useState(1);
+    const [pageSize, setPageSize] = useState(20);
+    const [totalPages, setTotalPages] = useState(1);
+    const [totalItems, setTotalItems] = useState(0);
+
+    const loadReservations = useCallback(async (page = currentPage, size = pageSize) => {
         setLoading(true);
         try {
-            const TIMEOUT_MS = 35000;
-            const result = await Promise.race([
-                getReservations(),
-                new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), TIMEOUT_MS))
-            ]);
-            setReservations(result?.reservations ?? []);
+            if (!isSupabaseConfigured()) {
+                setReservations([]);
+                return;
+            }
+
+            const from = (page - 1) * size;
+            const to = (page * size) - 1;
+
+            console.log('ReservationsTab: Loading page', page, 'range:', from, '-', to);
+
+            const { data, error, count } = await supabase
+                .from('reservations')
+                .select('*', { count: 'estimated' })
+                .order('created_at', { ascending: false })
+                .range(from, to);
+
+            if (error) {
+                console.error('ReservationsTab error:', error);
+                setReservations([]);
+                return;
+            }
+
+            setReservations(data || []);
+            setTotalItems(count || 0);
+            setTotalPages(count ? Math.ceil(count / size) : 1);
+
+            console.log('ReservationsTab: Loaded', data?.length, 'of', count, 'reservations');
         } catch (e) {
             console.warn('ReservationsTab load:', e?.message || e);
             setReservations([]);
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [currentPage, pageSize]);
 
     useEffect(() => {
         loadReservations();
     }, [loadReservations]);
+
+    const handlePageChange = (newPage) => setCurrentPage(newPage);
+    const handlePageSizeChange = (newSize) => { setPageSize(newSize); setCurrentPage(1); };
 
     const handleStatusUpdate = (res, newStatus) => {
         onShowConfirm({
@@ -968,18 +1198,21 @@ function ReservationsTab({ onShowConfirm }) {
         });
     };
 
-    if (loading) return <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>Chargement...</div>;
-
     return (
         <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-                <h3 style={{ color: 'var(--text)', margin: 0 }}>Réservations ({reservations.length})</h3>
-                <button onClick={loadReservations} className="btn" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
+                <h3 style={{ color: 'var(--text)', margin: 0 }}>
+                    Réservations <span style={{ color: 'var(--muted)', fontSize: 14 }}>({totalItems})</span>
+                </h3>
+                <button onClick={() => loadReservations()} className="btn" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <IconRefresh /> Actualiser
                 </button>
             </div>
 
-            {reservations.length === 0 ? (
+            {/* Loading State */}
+            {loading ? (
+                <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>Chargement...</div>
+            ) : reservations.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>Aucune réservation trouvée</div>
             ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -1036,6 +1269,17 @@ function ReservationsTab({ onShowConfirm }) {
                     ))}
                 </div>
             )}
+
+            {/* Pagination */}
+            <PaginationControls
+                currentPage={currentPage}
+                totalPages={totalPages}
+                pageSize={pageSize}
+                totalItems={totalItems}
+                onPageChange={handlePageChange}
+                onPageSizeChange={handlePageSizeChange}
+                isLoading={loading}
+            />
         </div>
     );
 }
@@ -1045,44 +1289,77 @@ function MessagesTab({ onShowConfirm }) {
     const [messages, setMessages] = useState([]);
     const [loading, setLoading] = useState(true);
 
-    const loadMessages = useCallback(async () => {
+    // Pagination state
+    const [currentPage, setCurrentPage] = useState(1);
+    const [pageSize, setPageSize] = useState(20);
+    const [totalPages, setTotalPages] = useState(1);
+    const [totalItems, setTotalItems] = useState(0);
+
+    const loadMessages = useCallback(async (page = currentPage, size = pageSize) => {
         setLoading(true);
         try {
-            const TIMEOUT_MS = 35000;
-            const result = await Promise.race([
-                getContactMessages(),
-                new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), TIMEOUT_MS))
-            ]);
-            setMessages(result?.messages ?? []);
+            if (!isSupabaseConfigured()) {
+                setMessages([]);
+                return;
+            }
+
+            const from = (page - 1) * size;
+            const to = (page * size) - 1;
+
+            console.log('MessagesTab: Loading page', page, 'range:', from, '-', to);
+
+            const { data, error, count } = await supabase
+                .from('contact_messages')
+                .select('*', { count: 'estimated' })
+                .order('created_at', { ascending: false })
+                .range(from, to);
+
+            if (error) {
+                console.error('MessagesTab error:', error);
+                setMessages([]);
+                return;
+            }
+
+            setMessages(data || []);
+            setTotalItems(count || 0);
+            setTotalPages(count ? Math.ceil(count / size) : 1);
+
+            console.log('MessagesTab: Loaded', data?.length, 'of', count, 'messages');
         } catch (e) {
             console.warn('MessagesTab load:', e?.message || e);
             setMessages([]);
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [currentPage, pageSize]);
 
     useEffect(() => {
         loadMessages();
     }, [loadMessages]);
+
+    const handlePageChange = (newPage) => setCurrentPage(newPage);
+    const handlePageSizeChange = (newSize) => { setPageSize(newSize); setCurrentPage(1); };
 
     const handleMarkRead = async (msg) => {
         const result = await markMessageRead(msg.id);
         if (result.success) loadMessages();
     };
 
-    if (loading) return <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>Chargement...</div>;
-
     return (
         <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-                <h3 style={{ color: 'var(--text)', margin: 0 }}>Messages ({messages.length})</h3>
-                <button onClick={loadMessages} className="btn" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
+                <h3 style={{ color: 'var(--text)', margin: 0 }}>
+                    Messages <span style={{ color: 'var(--muted)', fontSize: 14 }}>({totalItems})</span>
+                </h3>
+                <button onClick={() => loadMessages()} className="btn" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <IconRefresh /> Actualiser
                 </button>
             </div>
 
-            {messages.length === 0 ? (
+            {/* Loading State */}
+            {loading ? (
+                <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>Chargement...</div>
+            ) : messages.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>Aucun message reçu</div>
             ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -1125,6 +1402,17 @@ function MessagesTab({ onShowConfirm }) {
                     ))}
                 </div>
             )}
+
+            {/* Pagination */}
+            <PaginationControls
+                currentPage={currentPage}
+                totalPages={totalPages}
+                pageSize={pageSize}
+                totalItems={totalItems}
+                onPageChange={handlePageChange}
+                onPageSizeChange={handlePageSizeChange}
+                isLoading={loading}
+            />
         </div>
     );
 }
@@ -1133,6 +1421,63 @@ function MessagesTab({ onShowConfirm }) {
 export default function AdminDashboard() {
     const { profile, sessionReady } = useAuth();
     const userRole = profile?.role || 'equipier';
+
+    // Audio Notification State & Refs
+    const audioRef = React.useRef(null);
+    const lastProcessedOrderRef = React.useRef(null);
+    const [soundEnabled, setSoundEnabled] = useState(false);
+
+
+    // Initialize Audio
+    useEffect(() => {
+        audioRef.current = new Audio(NOTIFICATION_SOUND_URL);
+        audioRef.current.preload = 'auto'; // Load immediately
+
+        // Silent unlock implementation
+        const unlock = () => {
+            if (audioRef.current && !soundEnabled) {
+                // We just need to touch the audio context
+                // We won't play sound here to respect user peace, just be ready
+                // Interaction has happened.
+            }
+        };
+        document.addEventListener('click', unlock, { once: true });
+        return () => document.removeEventListener('click', unlock);
+    }, []);
+
+    const toggleSound = () => {
+        if (!soundEnabled) {
+            // Enable Sound
+            if (audioRef.current) {
+                // Play to unlock audio context and confirm it works
+                audioRef.current.currentTime = 0;
+                audioRef.current.play()
+                    .then(() => {
+                        // Success - sound plays
+                        setSoundEnabled(true);
+                        toast.success('Son activé', { icon: <IconVolume /> });
+                    })
+                    .catch(error => {
+                        console.error("Audio unlock failed:", error);
+                        if (error.name === 'NotSupportedError') {
+                            toast.error("Format audio non supporté.");
+                        } else {
+                            toast.error("Impossible d'activer le son. Réessayez.");
+                        }
+                    });
+            } else {
+                toast.error("Audio non initialisé.");
+            }
+        } else {
+            // Disable Sound
+            setSoundEnabled(false);
+            if (audioRef.current) {
+                audioRef.current.pause();
+                audioRef.current.currentTime = 0;
+            }
+            toast('Son désactivé', { icon: <IconMute /> });
+        }
+    };
 
     console.log('AdminDashboard: Profile:', profile);
     console.log('AdminDashboard: UserRole:', userRole);
@@ -1153,8 +1498,17 @@ export default function AdminDashboard() {
     const [isLoading, setIsLoading] = useState(true);
     const [confirmModal, setConfirmModal] = useState({ show: false, title: '', message: '', onConfirm: null, danger: false });
 
-    // Load orders: Direct Supabase call with debug logging
-    const loadOrders = useCallback(async () => {
+    // Pagination state - read from URL on init
+    const location = useLocation();
+    const navigate = useNavigate();
+    const urlParams = new URLSearchParams(location.search);
+    const [currentPage, setCurrentPage] = useState(Number(urlParams.get('page')) || 1);
+    const [pageSize, setPageSize] = useState(Number(urlParams.get('pageSize')) || 20);
+    const [totalPages, setTotalPages] = useState(1);
+    const [totalItems, setTotalItems] = useState(0);
+
+    // Load orders: Paginated Supabase call with .range()
+    const loadOrders = useCallback(async (page = currentPage, size = pageSize) => {
         setIsLoading(true);
         try {
             if (!isSupabaseConfigured()) {
@@ -1162,79 +1516,79 @@ export default function AdminDashboard() {
                 return false;
             }
 
-            console.log('AdminDashboard: Fetching orders directly from Supabase...');
+            // Calculate range (0-indexed, inclusive)
+            const from = (page - 1) * size;
+            const to = (page * size) - 1;
 
-            // Direct Supabase call - official pattern
-            const { data, error } = await supabase
+            console.log('AdminDashboard: Fetching orders page', page, 'range:', from, '-', to);
+
+            // Paginated Supabase call with count
+            const { data, error, count } = await supabase
                 .from('orders')
-                .select('*')
-                .order('created_at', { ascending: false });
+                .select('*', { count: 'estimated' })
+                .order('created_at', { ascending: false })
+                .range(from, to);
 
             // DEBUG: Log raw response
             console.log('AdminDashboard DEBUG:', {
+                page,
+                pageSize: size,
                 data_count: data?.length ?? 'null',
-                has_error: !!error,
-                error_message: error?.message,
-                error_details: error?.details
+                total_count: count,
+                has_error: !!error
             });
 
             if (error) {
                 console.error('AdminDashboard: Supabase error:', error);
-                setOrders([]);
+                toast.error("Erreur de chargement. Veuillez réessayer.");
+                // Keep existing data instead of clearing
                 return false;
             }
 
             if (data === null) {
                 console.error('AdminDashboard: Data is null (possible RLS issue)');
-                setOrders([]);
+                toast.error("Erreur de chargement des données.");
+                // Keep existing data
                 return false;
             }
 
-            console.log('AdminDashboard: Loaded', data.length, 'orders');
+            // Update state
             setOrders(data);
+            setTotalItems(count || 0);
+            setTotalPages(count ? Math.ceil(count / size) : 1);
+
+            console.log('AdminDashboard: Loaded', data.length, 'of', count, 'total orders');
             return true;
         } catch (e) {
             console.error('AdminDashboard loadOrders exception:', e);
-            setOrders([]);
+            toast.error("Erreur technique lors du chargement.");
+            // Keep existing data
             return false;
         } finally {
             setIsLoading(false);
         }
-    }, []);
+    }, [currentPage, pageSize]);
 
-    // 🔔 Play a satisfying "cha-ching" notification sound for new orders
-    const playNewOrderSound = useCallback(() => {
-        try {
-            const AudioContext = window.AudioContext || window.webkitAudioContext;
-            const ctx = new AudioContext();
+    // Handle page change with URL sync
+    const handlePageChange = useCallback((newPage) => {
+        setCurrentPage(newPage);
+        window.scrollTo({ top: 0, behavior: 'smooth' }); // Scroll to top
+        const url = new URL(window.location.href);
+        url.searchParams.set('page', newPage);
+        navigate(url.pathname + url.search, { replace: true });
+    }, [navigate]);
 
-            const playTone = (frequency, startTime, duration, gain = 0.3) => {
-                const osc = ctx.createOscillator();
-                const gainNode = ctx.createGain();
-                osc.connect(gainNode);
-                gainNode.connect(ctx.destination);
-                osc.frequency.value = frequency;
-                osc.type = 'sine';
-                gainNode.gain.setValueAtTime(0, startTime);
-                gainNode.gain.linearRampToValueAtTime(gain, startTime + 0.02);
-                gainNode.gain.exponentialRampToValueAtTime(0.01, startTime + duration);
-                osc.start(startTime);
-                osc.stop(startTime + duration);
-            };
+    // Handle page size change with URL sync
+    const handlePageSizeChange = useCallback((newSize) => {
+        setPageSize(newSize);
+        setCurrentPage(1); // Reset to page 1 when changing size
+        const url = new URL(window.location.href);
+        url.searchParams.set('pageSize', newSize);
+        url.searchParams.set('page', '1');
+        navigate(url.pathname + url.search, { replace: true });
+    }, [navigate]);
 
-            const now = ctx.currentTime;
-            playTone(523.25, now, 0.1, 0.25);        // C5
-            playTone(659.25, now + 0.05, 0.1, 0.25); // E5
-            playTone(783.99, now + 0.12, 0.35, 0.35); // G5
-            playTone(1046.50, now + 0.15, 0.4, 0.3);  // C6
-
-            console.log('🔔 New order notification sound played!');
-        } catch (e) {
-            console.warn('Could not play notification sound:', e);
-        }
-    }, []);
-
-    // Load orders when session is ready
+    // Load orders when session is ready and managing subscriptions
     useEffect(() => {
         if (!sessionReady) {
             console.log('AdminDashboard: Waiting for session...');
@@ -1246,22 +1600,62 @@ export default function AdminDashboard() {
         // Load orders first
         loadOrders();
 
-        // Start realtime subscription (no race condition - it just listens for changes)
+        // Start realtime subscription
         let subscription = null;
         if (isSupabaseConfigured()) {
             subscription = subscribeToOrders((payload) => {
+                // If it's a new order (INSERT), play sound and show toast
+                if (payload.eventType === 'INSERT') {
+                    const newOrder = payload.new;
+
+                    // Prevent duplicate notification for same orderID (if reconnect happens)
+                    if (lastProcessedOrderRef.current === newOrder.id) return;
+                    lastProcessedOrderRef.current = newOrder.id;
+
+                    console.log('🔔 New Order Received:', newOrder.order_number);
+
+                    // Show Toast
+                    toast.success(`Nouvelle commande #${newOrder.order_number || ''}!`, {
+                        duration: 6000,
+                        position: 'top-center',
+                        style: {
+                            border: '2px solid #3b82f6',
+                            padding: '16px',
+                            color: '#1f2937',
+                            fontWeight: 'bold',
+                            boxShadow: '0 10px 30px rgba(0,0,0,0.2)'
+                        },
+                        iconTheme: { primary: '#3b82f6', secondary: '#FFFAEE' },
+                    });
+
+                    // Play Sound if enabled
+                    if (soundEnabled && audioRef.current) {
+                        try {
+                            audioRef.current.currentTime = 0;
+                            const playPromise = audioRef.current.play();
+                            if (playPromise !== undefined) {
+                                playPromise.catch(error => {
+                                    console.warn("Audio play blocked/failed:", error);
+                                });
+                            }
+                        } catch (e) {
+                            console.error("Audio error:", e);
+                        }
+                    } else {
+                        console.log('Sound skipped (enabled:', soundEnabled, ')');
+                    }
+                }
+
+                // Always reload data on any event (INSERT/UPDATE/DELETE)
                 console.log('AdminDashboard: Realtime event:', payload.eventType);
                 loadOrders();
-                if (payload.eventType === 'INSERT') {
-                    playNewOrderSound();
-                }
             });
         }
 
         return () => {
             if (subscription) subscription.unsubscribe();
         };
-    }, [sessionReady, loadOrders, playNewOrderSound]);
+    }, [sessionReady, loadOrders, soundEnabled, currentPage, pageSize]);
 
     // Handle status change
     const handleStatusChange = async (orderId, newStatus) => {
@@ -1348,13 +1742,34 @@ export default function AdminDashboard() {
                     </div>
                     <p style={{ color: 'var(--muted)', fontSize: 14 }}>Gestion complète de votre restaurant</p>
                 </div>
-                <Link to="/" className="btn" style={{ textDecoration: 'none' }}>Retour au Site</Link>
+                <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                    <button
+                        onClick={toggleSound}
+                        className="btn"
+                        title={soundEnabled ? "Couper le son" : "Activer le son"}
+                        style={{
+                            background: soundEnabled ? 'rgba(59, 130, 246, 0.1)' : 'var(--card)',
+                            color: soundEnabled ? 'var(--accent)' : 'var(--muted)',
+                            border: `1px solid ${soundEnabled ? 'var(--accent)' : 'var(--border)'}`,
+                            display: 'flex', alignItems: 'center', gap: 8,
+                            padding: '8px 16px',
+                            transition: 'all 0.2s ease'
+                        }}
+                    >
+                        {soundEnabled ? <IconVolume /> : <IconMute />}
+                        <span>{soundEnabled ? 'Son activé' : 'Son coupé'}</span>
+                    </button>
+                    <Link to="/" className="btn" style={{ textDecoration: 'none' }}>Retour au Site</Link>
+                </div>
             </div>
+
+            {/* Analytics Section moved to Tab */}
 
             {/* Tabs */}
             <div style={{ display: 'flex', gap: 8, marginBottom: 24, overflowX: 'auto', paddingBottom: 8 }}>
                 {[
                     { id: 'orders', label: 'Commandes', icon: <IconOrder />, show: true },
+                    { id: 'stats', label: 'Statistiques', icon: <IconChart />, show: (userRole === 'admin' || userRole === 'gerant') },
                     { id: 'reservations', label: 'Réservations', icon: <IconClock />, show: canManageReservations },
                     { id: 'messages', label: 'Messages', icon: <IconEmail />, show: canManageMessages },
                     { id: 'users', label: 'Utilisateurs', icon: <IconUsers />, show: canManageUsers },
@@ -1370,6 +1785,11 @@ export default function AdminDashboard() {
                     </button>
                 ))}
             </div>
+
+            {/* Statistics Tab */}
+            {activeTab === 'stats' && (userRole === 'admin' || userRole === 'gerant') && (
+                <AnalyticsSection />
+            )}
 
             {/* Orders Tab */}
             {activeTab === 'orders' && (
@@ -1411,9 +1831,7 @@ export default function AdminDashboard() {
                                     </button>
                                 ))}
                             </div>
-                            <button onClick={loadOrders} className="btn" style={{ display: 'flex', alignItems: 'center', gap: 8 }} disabled={isLoading}>
-                                <IconRefresh /> {isLoading ? 'Chargement...' : 'Actualiser'}
-                            </button>
+
                         </div>
                     </div>
 
@@ -1445,6 +1863,17 @@ export default function AdminDashboard() {
                             ))}
                         </div>
                     )}
+
+                    {/* Pagination Controls */}
+                    <PaginationControls
+                        currentPage={currentPage}
+                        totalPages={totalPages}
+                        pageSize={pageSize}
+                        totalItems={totalItems}
+                        onPageChange={handlePageChange}
+                        onPageSizeChange={handlePageSizeChange}
+                        isLoading={isLoading}
+                    />
                 </>
             )}
 
@@ -1459,6 +1888,8 @@ export default function AdminDashboard() {
 
             {/* Messages Tab */}
             {activeTab === 'messages' && canManageMessages && <MessagesTab onShowConfirm={showConfirm} />}
+
+            <Toaster position="top-right" />
         </div>
     );
 }
