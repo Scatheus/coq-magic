@@ -1,439 +1,32 @@
 /*
-Coq Magic — Full React Frontend (single-file app)
+ * Coq Magic — React Frontend
+ *
+ * Structure:
+ * - Routes & layout: this file (App.js)
+ * - Styles: App.css (cacheable, no runtime injection)
+ * - Data: src/data/menuData.js (SAMPLE_MENU), src/data/constants.js (TITLE_MAP, MENU_CATEGORIES)
+ * - Heavy pages (Checkout, Admin, Login, SignUp, Account) are lazy-loaded for faster initial load
+ *
+ * Performance: font preconnect in index.html, video preload="metadata", code-split routes.
+ */
 
-How to use:
-1. Create a React project (recommended):
-   npx create-react-app coqmagic
-   cd coqmagic
-2. Replace src/App.js with this file's content, or create src/App.jsx and import it in index.js
-3. Put the provided wallpaper image(s) in public/assets/ (important):
-   - public/assets/Grand Restaurant WordPress (1).jfif
-   - public/assets/Pastry Social Media Design.jfif  (optional)
-   NOTE: If you don't have those, the app will use Unsplash fallbacks automatically.
-4. Install react-router-dom:
-   npm install react-router-dom
-5. Run:
-   npm start
-
-What this app includes (front-end, no backend required):
-- Multi-page React app with routing: Home, Full Menu, Product Detail, Reservations, Cart, Admin panel
-- Persistent cart, orders, reservations and messages using localStorage to simulate a backend
-- Beautiful modern UI with responsive layout, hero wallpaper (keeps your wallpaper with fallback), dynamic menu with many items
-- Add to cart, view cart panel, fake checkout (creates saved order with ID)
-- Reservation form + admin list
-- Admin page protected by a simple client-side password (for dev only)
-- Simple SVG logo generated for "Coq Magic"
-
-Design notes: CSS is injected from JS so no extra files are needed. Replace assets in public/assets to change the wallpaper.
-*/
-
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, useNavigate, useParams, useLocation } from 'react-router-dom';
 import { useGoogleReCaptcha } from 'react-google-recaptcha-v3';
 import { OrderProvider, useOrder } from './OrderContext';
 import { AuthProvider, useAuth } from './AuthContext';
-import CheckoutPage from './CheckoutPage';
-import AdminDashboard from './AdminDashboard';
-import LoginPage from './LoginPage';
-import SignUpPage from './SignUpPage';
 import ProtectedRoute from './ProtectedRoute';
-import AccountPage from './AccountPage';
 import PasswordGate from './PasswordGate';
 import { submitContactWithRecaptcha, isSupabaseConfigured } from './supabaseClient';
+import { SAMPLE_MENU } from './data/menuData';
+import { TITLE_MAP, MENU_CATEGORIES } from './data/constants';
+import './App.css';
 
-// ---------- Styling injection (keeps file portable) ----------
-const INJECT_CSS = `
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Unbounded:wght@600;700;800;900&family=Inter:wght@300;400;500;600;700;800;900&display=swap');
-@keyframes fadeInUp{from{opacity:0;transform:translateY(60px)}to{opacity:1;transform:translateY(0)}}
-@keyframes fadeInDown{from{opacity:0;transform:translateY(-40px)}to{opacity:1;transform:translateY(0)}}
-@keyframes slideInLeft{from{opacity:0;transform:translateX(-80px)}to{opacity:1;transform:translateX(0)}}
-@keyframes slideInRight{from{opacity:0;transform:translateX(80px)}to{opacity:1;transform:translateX(0)}}
-@keyframes glow{0%,100%{filter:drop-shadow(0 0 5px rgba(0,0,0,0.1))}50%{filter:drop-shadow(0 0 10px rgba(0,0,0,0.2))}}
-@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.7}}
-@keyframes carouselScrollLeft{0%{transform:translateX(0)}100%{transform:translateX(-100%)}}
-@keyframes carouselScrollRight{0%{transform:translateX(-100%)}100%{transform:translateX(0)}}
-@keyframes carouselScrollLeftSlow{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}
-@keyframes carouselScrollRightSlow{0%{transform:translateX(-50%)}100%{transform:translateX(0)}}
-@keyframes carouselScrollCenter{0%{transform:translateX(-200px)}50%{transform:translateX(0)}100%{transform:translateX(200px)}}
-@keyframes fireFlicker{0%{text-shadow:0 0 10px rgba(220,20,20,0.4),0 0 20px rgba(220,20,20,0.2);opacity:0.85}25%{text-shadow:0 0 20px rgba(220,20,20,0.6),0 0 30px rgba(255,100,0,0.3);opacity:1}50%{text-shadow:0 0 15px rgba(220,20,20,0.5),0 0 25px rgba(220,20,20,0.2);opacity:0.9}75%{text-shadow:0 0 25px rgba(255,140,66,0.4),0 0 35px rgba(220,20,20,0.3);opacity:1}100%{text-shadow:0 0 10px rgba(220,20,20,0.4),0 0 20px rgba(220,20,20,0.2);opacity:0.85}}
-:root{--bg:#0a0a0a;--card:#1a1a1a;--muted:#999999;--accent:#dc1414;--accent2:#ff3333;--gold:#e63946;--white:#ffffff;--dark-overlay:rgba(10,10,10,0.95);--luxury-dark:#1f1f1f;--text:#ffffff;--border:#2a2a2a;--nav-bg:rgba(10,10,10,0.5);--card-shadow:rgba(0,0,0,0.2);--hero-overlay:rgba(0,0,0,0.7)}
-*{box-sizing:border-box}
-html,body,#root{height:100%;scroll-behavior:smooth}
-body{margin:0;font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial;background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased;letter-spacing:-0.3px}
-.app{min-height:100vh;display:flex;flex-direction:column;background:var(--bg)}
-.header{position:sticky;top:0;z-index:95;background:transparent;border:none;box-shadow:none;backdrop-filter:none;padding:0}
-.nav{max-width:1600px;margin:0 auto;padding:20px 60px;display:flex;align-items:center;justify-content:space-between;gap:60px;background:var(--nav-bg);backdrop-filter:blur(20px);border-bottom:1px solid rgba(220,20,20,0.1);margin-bottom:0}
-.brand{display:flex;gap:14px;align-items:center;color:var(--text);font-weight:900;font-size:20px;letter-spacing:-0.5px;font-family:'Unbounded',sans-serif;transition:all 0.4s cubic-bezier(0.34,1.56,0.64,1);cursor:pointer;text-decoration:none;position:relative}
-.brand::after{content:'';position:absolute;bottom:-8px;left:0;width:0;height:1px;background:linear-gradient(90deg,var(--accent),transparent);transition:width 0.4s ease}
-.brand:hover{color:var(--accent);transform:translateX(2px)}
-.brand:hover::after{width:40px}
-.logo-svg{width:44px;height:44px;animation:glow 4s ease-in-out infinite}
-.nav-links{display:flex;gap:52px;align-items:center;flex:1;justify-content:center}
-.nav-links a{color:var(--text);text-decoration:none;font-weight:400;font-size:13px;transition:all 0.4s cubic-bezier(0.34,1.56,0.64,1);position:relative;padding:10px 0;letter-spacing:1.2px;text-transform:uppercase;opacity:0.75}
-.nav-links a::before{content:'';position:absolute;bottom:-2px;left:50%;width:0;height:1px;background:linear-gradient(90deg,transparent,var(--accent),transparent);transition:all 0.4s cubic-bezier(0.34,1.56,0.64,1);transform:translateX(-50%)}
-.nav-links a:hover{opacity:1;color:var(--accent);text-shadow:0 0 8px rgba(220,20,20,0.3);animation:fireFlicker 0.6s ease-in-out}
-.nav-links a:hover::before{width:100%;left:50%}
-.cta{background:linear-gradient(135deg,var(--accent),var(--gold));padding:12px 28px;border-radius:12px;color:#ffffff;font-weight:900;border:0;cursor:pointer;transition:all 0.35s cubic-bezier(0.34,1.56,0.64,1);box-shadow:0 6px 20px rgba(255,140,66,0.25);font-size:15px;font-family:'Unbounded',sans-serif;letter-spacing:0.6px;display:inline-flex;align-items:center;gap:10px;position:relative;text-decoration:none}
-.cta:hover{transform:translateY(-4px);box-shadow:0 8px 30px rgba(220,20,20,0.4);background:linear-gradient(135deg,#dc1414,#e63946)}
-.cart-nav-btn{color:var(--accent);background:rgba(220,20,20,0.05);padding:12px 16px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;transition:all 0.4s cubic-bezier(0.34,1.56,0.64,1);text-decoration:none;border:1px solid rgba(220,20,20,0.3);position:relative}
-.cart-nav-btn:hover{background:rgba(220,20,20,0.15);border-color:rgba(220,20,20,0.6);transform:scale(1.08);box-shadow:0 6px 20px rgba(220,20,20,0.25)}
-
-/* Hero - Modern Advanced Design */
-.hero{height:100vh;min-height:700px;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;background:linear-gradient(to bottom, transparent, rgba(0,0,0,0.8)), linear-gradient(135deg,#0a0a0a 0%,#1a1a1a 50%,#0f0f0f 100%)}
-.hero-inner{max-width:1400px;margin:0 auto;padding:0 80px;display:grid;grid-template-columns:1fr 1fr;gap:120px;align-items:center;width:100%;z-index:2}
-.hero-title{font-family:'Playfair Display',serif;color:var(--text);font-size:92px;font-weight:900;margin:0;padding:0;letter-spacing:-1px;line-height:1.0;animation:slideInLeft 1s ease-out;text-shadow:none;display:block;padding-bottom:12px}
-.hero-desc{color:#f0f0f0;max-width:600px;font-size:18px;line-height:1.8;animation:fadeInUp 1s ease-out 0.2s both;font-weight:400;margin:20px 0 32px;letter-spacing:0.2px;text-shadow:0 2px 8px rgba(0,0,0,0.3)}
-.hero-buttons{display:flex;gap:16px;margin-top:28px;animation:fadeInUp 1s ease-out 0.3s both;flex-wrap:wrap}
-.hero-card{background:rgba(255,255,255,0.7);padding:60px;border-radius:24px;box-shadow:0 20px 60px rgba(255,140,66,0.08);backdrop-filter:blur(20px);border:2px solid rgba(255,140,66,0.15);animation:slideInRight 1s ease-out;min-height:fit-content;display:flex;flex-direction:column;justify-content:flex-start;position:relative;overflow:hidden;align-self:center}
-.hero-card::before{content:'';position:absolute;top:0;right:0;width:200px;height:200px;background:radial-gradient(circle,rgba(255,140,66,0.1),transparent);border-radius:50%;z-index:1}
-.hero-card h4{margin:0;color:var(--accent);font-size:11px;text-transform:uppercase;letter-spacing:4px;margin-bottom:20px;font-weight:800;font-family:'Unbounded',sans-serif;position:relative;z-index:2}
-.hero-card strong{color:var(--text);font-size:24px;display:block;margin-bottom:16px;position:relative;z-index:2}
-
-/* sections - Modern Advanced Design */
-.container{max-width:1400px;margin:0 auto;padding:100px 80px;scroll-margin-top:100px}
-section{scroll-margin-top:100px}
-.section-title{display:flex;align-items:end;justify-content:space-between;margin-bottom:48px}
-.section-title h2{margin:0;color:var(--text);font-family:'Playfair Display',serif;font-size:56px;font-weight:900;letter-spacing:-0.5px}
-.section-subtitle{color:var(--muted);font-size:16px;margin-top:12px;font-weight:400;letter-spacing:0.2px}
-.menu-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:40px;margin-top:60px}
-.card{background:var(--card);border-radius:16px;padding:20px;box-shadow:0 10px 30px rgba(0,0,0,0.2);border:1px solid rgba(255,255,255,0.05);transition:all 0.4s cubic-bezier(0.34,1.56,0.64,1);overflow:hidden;position:relative}
-.card::before{content:'';position:absolute;top:0;left:0;right:0;height:4px;background:linear-gradient(90deg,var(--accent),var(--gold));transform:scaleX(0);transform-origin:left;transition:transform 0.4s;z-index:1}
-.card:hover{transform:translateY(-12px);border-color:rgba(255,140,66,0.3);box-shadow:0 16px 40px rgba(255,140,66,0.12)}
-.card:hover::before{transform:scaleX(1)}
-.card:active{transform:translateY(-8px)}
-.thumb{height:200px;border-radius:14px;overflow:hidden;margin-bottom:20px;background:linear-gradient(135deg,#1a1a1a,#0f0f0f)}
-.thumb img{width:100%;height:100%;object-fit:cover;display:block;transition:transform 0.3s}
-.card:hover .thumb img{transform:scale(1.08)}
-.card h3{margin:16px 0 12px;color:var(--text);font-weight:800;font-size:20px;line-height:1.3}
-.card-desc{color:var(--muted);font-size:14px;margin-bottom:18px;line-height:1.6;font-weight:400}
-.price{color:var(--accent);font-weight:900;margin-top:20px;font-size:26px}
-.actions{display:flex;gap:12px;margin-top:20px}
-.actions .btn{flex:1}
-.btn{padding:12px 22px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);cursor:pointer;font-weight:700;transition:all 0.3s cubic-bezier(0.34,1.56,0.64,1);font-size:14px;letter-spacing:0.3px;text-decoration:none;display:inline-block;position:relative;overflow:hidden}
-.btn::before{content:'';position:absolute;top:50%;left:50%;width:0;height:0;border-radius:50%;background:rgba(255,255,255,0.1);transform:translate(-50%,-50%);transition:width 0.6s,height 0.6s;z-index:0}
-.btn:hover::before{width:300px;height:300px}
-.btn:hover{background:var(--luxury-dark);border-color:rgba(220,20,20,0.25);transform:translateY(-2px);box-shadow:0 4px 12px rgba(0,0,0,0.06)}
-.btn:active{transform:translateY(0)}
-.btn > *{position:relative;z-index:1}
-.btn.primary{background:linear-gradient(135deg,var(--accent),var(--gold));border:0;color:#ffffff;font-weight:900;box-shadow:0 4px 15px rgba(255,140,66,0.2);font-family:'Unbounded',sans-serif;letter-spacing:0.5px;text-decoration:none;position:relative;overflow:hidden}
-.btn.primary::after{content:'';position:absolute;top:0;left:-100%;width:100%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,0.2),transparent);transition:left 0.5s}
-.btn.primary:hover::after{left:100%}
-.btn.primary:hover{box-shadow:0 6px 25px rgba(220,20,20,0.35);transform:translateY(-3px);background:linear-gradient(135deg,#dc1414,#e63946)}
-.btn.primary:active{transform:translateY(-1px)}
-
-/* cart */
-.cart-button{position:fixed;right:48px;bottom:48px;background:linear-gradient(135deg,var(--accent),var(--gold));color:#ffffff;padding:14px 24px;border-radius:12px;z-index:120;display:flex;gap:10px;align-items:center;font-weight:900;box-shadow:0 6px 20px rgba(255,140,66,0.25);transition:all 0.3s;cursor:pointer;font-size:14px;font-family:'Unbounded',sans-serif;letter-spacing:0.4px}
-.cart-button:hover{transform:translateY(-4px);box-shadow:0 8px 30px rgba(255,140,66,0.4)}
-.cart-panel{position:fixed;right:48px;bottom:120px;width:420px;max-height:70vh;background:var(--card);border-radius:16px;padding:28px;box-shadow:0 15px 50px rgba(0,0,0,0.1);overflow:auto;display:none;z-index:120;border:1px solid var(--border)}
-
-/* product page */
-.product-page{display:grid;grid-template-columns:1fr 480px;gap:80px;align-items:start}
-.product-hero{border-radius:16px;overflow:hidden;box-shadow:0 12px 40px rgba(255,140,66,0.08)}
-.product-hero img{width:100%;height:100%;object-fit:cover}
-
-/* forms */
-.form{background:var(--card);padding:48px;border-radius:16px;border:1px solid var(--border);box-shadow:0 8px 24px rgba(0,0,0,0.04)}
-.form input,.form textarea,.form select{width:100%;padding:14px 18px;border-radius:10px;border:2px solid var(--border);background:var(--luxury-dark);color:var(--text);margin-bottom:18px;font-size:15px;transition:all 0.3s;font-family:inherit;font-weight:500;letter-spacing:0.1px}
-.form input::placeholder,.form textarea::placeholder{color:var(--muted)}
-.form input:focus,.form textarea:focus,.form select:focus{outline:none;border-color:var(--accent);background:var(--card);box-shadow:0 0 0 4px rgba(255,140,66,0.1)}
-
-/* admin */
-.admin{display:grid;grid-template-columns:1fr 1fr;gap:48px}
-
-/* Modal */
-.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;z-index:500;backdrop-filter:blur(4px)}
-.modal{background:var(--card);border-radius:16px;padding:28px;max-width:420px;width:90%;box-shadow:0 12px 40px rgba(0,0,0,0.2);border:1px solid var(--border);animation:slideInUp 0.2s ease-out;pointer-events:auto}
-.modal h2{margin:0 0 16px;color:var(--text);font-size:28px;font-weight:900}
-.modal p{margin:0 0 24px;color:var(--muted);line-height:1.6;font-size:15px}
-.modal-actions{display:flex;gap:12px;justify-content:flex-end}
-.modal-actions .btn{margin:0}
-
-/* Testimonials */
-.testimonials-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:40px;margin-top:60px}
-.testimonial{background:rgba(30,30,30,0.6);backdrop-filter:blur(10px);padding:40px;border-radius:16px;border-left:none;transition:all 0.3s;border:1px solid rgba(255,255,255,0.05);position:relative;box-shadow:0 8px 30px rgba(0,0,0,0.2)}
-.testimonial::before{content:'';position:absolute;top:0;left:0;right:0;height:4px;background:linear-gradient(90deg,var(--accent),var(--gold));opacity:0;transition:opacity 0.3s}
-.testimonial:hover{transform:translateY(-10px);border-color:rgba(255,140,66,0.2);box-shadow:0 12px 36px rgba(255,140,66,0.1)}
-.testimonial:hover::before{opacity:1}
-.testimonial-stars{color:var(--accent);font-size:18px;margin-bottom:16px;letter-spacing:2px;font-weight:900}
-.testimonial-text{color:#e0e0e0;font-size:16px;line-height:1.7;margin-bottom:20px;font-weight:400}
-.testimonial-author{color:var(--accent);font-weight:900;font-size:15px;font-family:'Unbounded',sans-serif;letter-spacing:0.3px}
-.testimonial-role{color:var(--muted);font-size:13px;margin-top:6px;font-weight:400}
-
-/* banner */
-.banner{background:linear-gradient(135deg,var(--accent),var(--gold));padding:32px 24px;border-radius:16px;margin-bottom:40px;color:var(--white);text-align:center;box-shadow:0 10px 40px rgba(198,127,61,0.3)}
-.banner{background:linear-gradient(135deg,var(--accent),var(--gold));padding:32px 24px;border-radius:16px;margin-bottom:40px;color:var(--white);text-align:center;box-shadow:0 10px 40px rgba(198,127,61,0.3)}
-.footer-banner{margin-top:0;padding:0;position:relative;overflow:hidden;border-radius:16px;min-height:300px;display:flex;align-items:center;justify-content:center;box-shadow:0 20px 60px rgba(0,0,0,0.3)}
-.banner h3{margin:0 0 8px;font-size:28px;font-weight:900}
-.banner p{margin:0;opacity:0.95;font-size:16px}
-
-/* footer */
-.footer{background:#0d0d0d;border-top:1px solid rgba(255,255,255,0.05);padding:80px 80px 40px;margin-top:auto}
-.footer-content{max-width:1400px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:80px}
-.footer-section h4{color:var(--accent);font-weight:900;margin-bottom:24px;font-size:16px;font-family:'Unbounded',sans-serif;letter-spacing:0.8px;text-transform:uppercase}
-.footer-section p{color:var(--muted);font-size:14px;line-height:2;font-weight:400;letter-spacing:0.1px}
-.footer-links{display:flex;flex-direction:column;gap:12px}
-.footer-links a{color:var(--muted);text-decoration:none;transition:all 0.3s;font-size:14px;font-weight:500;letter-spacing:0.1px}
-.footer-links a:hover{color:var(--accent);transform:translateX(4px)}
-.footer-bottom{border-top:1px solid var(--border);margin-top:60px;padding-top:40px;text-align:center;color:var(--muted);font-size:13px;letter-spacing:0.1px}
-.social-links{display:flex;gap:12px;margin-top:20px}
-.social-links a{width:44px;height:44px;border-radius:10px;background:var(--luxury-dark);display:flex;align-items:center;justify-content:center;color:var(--accent);transition:all 0.3s;border:2px solid var(--border);font-weight:800;font-size:18px}
-.social-links a:hover{background:var(--accent);color:var(--white);transform:translateY(-4px);box-shadow:0 6px 20px rgba(255,140,66,0.2);border-color:var(--accent)}
-
-/* Desktop Testimonials - Animated Carousel (hidden on mobile) */
-.testimonials-desktop{display:block}
-.testimonials-mobile{display:none}
-.testimonials-desktop .testimonial-row{position:relative;overflow:hidden;margin-bottom:24px;height:220px}
-.testimonials-desktop .testimonial-scroll{display:flex;gap:24px;width:fit-content}
-.testimonials-desktop .testimonial-card{flex:0 0 380px;background:linear-gradient(135deg,rgba(220,20,20,0.15),rgba(230,57,70,0.1));padding:24px 20px;border-radius:14px;border:2px solid rgba(220,20,20,0.2);box-shadow:0 8px 24px rgba(220,20,20,0.12);backdrop-filter:blur(10px)}
-.testimonial-text{color:var(--text);opacity:0.9}
-
-/* MOBILE-FIRST MODERN MINIMALIST DESIGN (max-width: 768px) */
-/* ========================================================================== */
-
-/* Default Grids (Desktop) */
-.locations-grid{grid-template-columns:repeat(4,1fr)}
-.col-2-grid{display:grid;grid-template-columns:1fr 1fr;gap:60px}
-.cart-page-grid{display:grid;grid-template-columns:1fr 380px;gap:32px}
-.account-grid{display:grid;grid-template-columns:1fr 1fr;gap:60px;align-items:start;margin-top:40px}
-
-/* Default Grids (Desktop) */
-.locations-grid{grid-template-columns:repeat(4,1fr)}
-.col-2-grid{display:grid;grid-template-columns:1fr 1fr;gap:60px}
-.cart-page-grid{display:grid;grid-template-columns:1fr 380px;gap:32px}
-.account-grid{display:grid;grid-template-columns:1fr 1fr;gap:60px;align-items:start;margin-top:40px}
-
-/* Mobile Menu */
-.mobile-menu-toggle{display:none;background:transparent;border:none;color:var(--text);cursor:pointer;padding:8px;font-size:24px;z-index:100}
-.mobile-menu{position:fixed;top:0;left:0;width:100%;height:100vh;background:rgba(10,10,10,0.98);backdrop-filter:blur(20px);z-index:99;display:none;flex-direction:column;padding:80px 24px 24px;overflow-y:auto}
-.mobile-menu.active{display:flex}
-.mobile-menu-close{position:absolute;top:20px;right:20px;background:transparent;border:none;color:var(--text);font-size:32px;cursor:pointer;padding:8px;width:48px;height:48px;display:flex;align-items:center;justify-content:center;border-radius:12px;transition:all 0.3s}
-.mobile-menu-close:hover{background:rgba(220,20,20,0.1);color:var(--accent)}
-.mobile-menu-links{display:flex;flex-direction:column;gap:8px;margin-top:40px}
-.mobile-menu-links a{color:var(--text);text-decoration:none;font-size:18px;font-weight:600;padding:16px 20px;border-radius:12px;transition:all 0.3s;border:2px solid transparent;text-transform:uppercase;letter-spacing:1px}
-.mobile-menu-links a:hover{background:rgba(220,20,20,0.1);border-color:rgba(220,20,20,0.3);color:var(--accent);transform:translateX(8px)}
-
-/* Utility Classes */
-.desktop-only{display:flex}
-
-@media (max-width:768px){
-  /* Hide desktop-only elements on mobile */
-  .desktop-only{display:none!important}
-  /* Navigation - Mobile */
-  .nav{padding:12px 20px;gap:16px;background:rgba(10,10,10,0.95);backdrop-filter:blur(20px);border-bottom:1px solid rgba(220,20,20,0.15)}
-  .brand{font-size:16px;gap:8px}
-  .brand img{width:48px;height:48px}
-  .nav-links{display:none}
-  .mobile-menu-toggle{display:block}
-  .cart-nav-btn{padding:10px 12px;border-radius:10px;min-width:48px;min-height:48px;display:flex;align-items:center;justify-content:center}
-  
-  /* Hero - Mobile Optimized */
-  .hero{height:auto;min-height:100vh;padding:100px 0 60px}
-  .hero-title{font-size:42px;line-height:1.1;margin-bottom:16px;letter-spacing:-0.5px}
-  .hero-desc{font-size:16px;line-height:1.6;margin:16px 0 24px;color:#e8e8e8;max-width:100%;padding:0}
-  
-  .hero-inner{grid-template-columns:1fr;padding:0 20px;gap:40px;max-width:100%}
-  .hero .left{text-align:center;width:100%}
-  .hero-buttons{flex-direction:column;gap:12px;margin-top:24px;width:100%}
-  .hero-buttons .btn{width:100%;padding:16px 24px;font-size:15px;font-weight:800;border-radius:14px;min-height:52px}
-  .hero-card{display:none}
-  
-  /* Sections - Full width on mobile */
-  .container{padding:40px 20px;max-width:100%}
-  .section-title{flex-direction:column;align-items:flex-start;gap:12px;margin-bottom:32px}
-  .section-title h2{font-size:30px;line-height:1.2}
-  .section-subtitle{font-size:14px;margin-top:8px;color:var(--muted)}
-  
-  /* Menu Grid - Mobile - Compact 2-Column Design */
-  .menu-grid{grid-template-columns:1fr 1fr;gap:12px;margin-top:24px}
-  .card{padding:0;border-radius:12px;overflow:hidden;background:var(--card);border:1px solid var(--border);transition:all 0.4s cubic-bezier(0.34,1.56,0.64,1);position:relative;display:flex;flex-direction:column}
-  
-  .thumb{height:120px;border-radius:0;margin-bottom:0;overflow:hidden;position:relative}
-  .card h3{font-size:14px;margin:10px 10px 4px;font-weight:800;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .card-desc{display:none} /* Hide description on mobile cards to save space */
-  .price{font-size:16px;margin:4px 10px 10px;font-weight:900;color:var(--accent)}
-  
-  .actions{display:flex;gap:6px;margin:0 8px 12px;flex-direction:column}
-  .actions .btn{padding:8px;font-size:12px;font-weight:700;min-height:32px;border-radius:8px}
-  
-  /* Locations Mobile */
-  /* Locations Mobile (Cleaned) */
-  /* .locations-grid definition moved to main mobile block below to avoid duplication */
-  
-  /* Testimonials - Mobile */
-  .testimonials-grid{grid-template-columns:1fr;gap:20px;margin-top:32px}
-  .testimonial{padding:24px;border-radius:16px}
-  .testimonial-stars{font-size:16px;margin-bottom:12px}
-  .testimonial-text{font-size:14px;line-height:1.6;margin-bottom:16px}
-  .testimonial-author{font-size:14px;font-weight:800}
-  .testimonial-role{font-size:12px;margin-top:4px}
-  
-  /* Product Page - Mobile */
-  .product-page{grid-template-columns:1fr;gap:32px}
-  .product-hero{border-radius:16px;max-height:400px;overflow:hidden;box-shadow:0 12px 40px rgba(220,20,20,0.2);transition:transform 0.3s}
-  .product-hero:hover{transform:scale(1.02)}
-  .product-page h2{font-size:26px;margin-top:8px;margin-bottom:16px}
-  .product-page p{font-size:15px;line-height:1.7}
-  .product-page .btn{width:100%;margin-bottom:12px}
-  
-  /* Forms - Mobile */
-  .form{padding:24px;border-radius:16px;background:var(--card);border:1px solid var(--border);box-shadow:0 8px 24px rgba(0,0,0,0.04)}
-  .form input,.form textarea,.form select{padding:16px 18px;font-size:16px;margin-bottom:16px;border-radius:12px;min-height:52px;transition:all 0.3s;border:2px solid var(--border)}
-  .form input:focus,.form textarea:focus,.form select:focus{border-color:var(--accent);box-shadow:0 0 0 4px rgba(220,20,20,0.1);outline:none}
-  .form input::placeholder,.form textarea::placeholder{font-size:15px;color:var(--muted)}
-  
-  /* Reserve Page - Mobile */
-  .reserve-form-container{width:100%;max-width:100%}
-  
-  /* Contact Page - Mobile */
-  .contact-form-container{width:100%;max-width:100%}
-  
-  /* Account Page - Mobile */
-  .account-grid-mobile{grid-template-columns:1fr;gap:24px}
-  .admin-stats-mobile{grid-template-columns:1fr;gap:16px}
-  .admin-stats-mobile > div{padding:20px;border-radius:14px}
-  
-  /* Cart Page - Mobile - Fixed Layout */
-  .cart-page-grid{display:flex!important;flex-direction:column!important;gap:24px}
-  .cart-page-grid > div{width:100%!important;max-width:100%!important}
-  .cart-summary-mobile{position:relative!important;margin-top:16px}
-  
-  /* Cart Items - Mobile */
-  .cart-item-mobile{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;transition:all 0.3s}
-  .cart-item-mobile:hover{border-color:rgba(220,20,20,0.3);box-shadow:0 4px 16px rgba(220,20,20,0.1)}
-  .cart-item-mobile .btn{min-width:40px;min-height:40px;padding:0;font-size:18px}
-  
-  /* Theme Toggle - Mobile */
-  /* Modal - Mobile */
-  .modal{padding:24px;width:calc(100% - 40px);max-width:400px;border-radius:20px}
-  .modal h2{font-size:24px;margin-bottom:16px}
-  .modal p{font-size:15px;line-height:1.6}
-  .modal-actions{flex-direction:column;gap:12px}
-  .modal-actions .btn{width:100%;min-height:48px}
-  
-  /* Banner - Mobile */
-  .banner{padding:24px 20px;border-radius:16px;margin-bottom:32px}
-  .footer-banner{min-height:240px;border-radius:12px;margin:0} /* Mobile optimization */
-  .banner h3{font-size:22px;margin-bottom:8px}
-  .banner p{font-size:15px}
-  
-  /* Admin - Mobile */
-  /* Admin - Mobile */
-  .admin{grid-template-columns:1fr;gap:24px}
-  
-  /* Account Page - Mobile */
-  .account-grid{grid-template-columns:1fr;gap:32px}
-  
-  /* Locations - Mobile - Horizontal Scroll with Large Cards */
-  .locations-scroll-container{display:flex;overflow-x:auto;gap:16px;padding:16px 0;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;-ms-overflow-style:none}
-  .locations-scroll-container::-webkit-scrollbar{display:none}
-  .locations-scroll-container .location-card{flex:0 0 280px;scroll-snap-align:start;background:var(--card);border:2px solid rgba(220,20,20,0.2);border-radius:16px;overflow:hidden;box-shadow:0 8px 24px rgba(220,20,20,0.12)}
-  .locations-scroll-container iframe{height:140px;width:100%;border:none}
-  .locations-scroll-container .location-info{padding:16px}
-  .locations-scroll-container h3{color:var(--accent);font-size:18px;font-weight:800;margin-bottom:6px;margin-top:0}
-  .locations-scroll-container p{color:var(--muted);font-size:13px;margin-bottom:10px}
-  .locations-scroll-container .location-phone{font-size:14px}
-  
-  /* Testimonials - Mobile - One Row Horizontal Scroll */
-  .testimonials-desktop{display:none!important}
-  .testimonials-mobile{display:block!important}
-  .testimonials-scroll{display:flex;overflow-x:auto;gap:16px;padding:16px 0;-webkit-overflow-scrolling:touch;scroll-snap-type:x mandatory;scrollbar-width:none;-ms-overflow-style:none}
-  .testimonials-scroll::-webkit-scrollbar{display:none}
-  .testimonial-card{flex:0 0 280px;scroll-snap-align:start;background:linear-gradient(135deg,rgba(220,20,20,0.15),rgba(230,57,70,0.1));padding:20px 16px;border-radius:14px;border:2px solid rgba(220,20,20,0.2);box-shadow:0 6px 20px rgba(220,20,20,0.12);cursor:grab}
-  .testimonial-card:active{cursor:grabbing}
-  .testimonial-stars{color:var(--accent);font-size:14px;margin-bottom:12px}
-  .testimonial-text{color:var(--text);font-size:14px;line-height:1.55}
-  .testimonial-author{font-weight:700;color:var(--accent);font-size:13px}
-  .testimonial-role{color:var(--muted);font-size:11px;margin-top:2px}
-  
-  /* Footer - Mobile */
-  .footer{padding:40px 20px 30px}
-  .footer-content{grid-template-columns:1fr;gap:32px}
-  .footer-section{width:100%;max-width:100%}
-  .footer-section h4{font-size:14px;margin-bottom:16px}
-  .footer-section p{font-size:13px;line-height:1.7}
-  .footer-links{gap:10px}
-  .footer-links a{font-size:13px}
-  .footer-bottom{margin-top:32px;padding-top:24px;font-size:12px}
-  .social-links{margin-top:16px}
-  .social-links a{width:40px;height:40px}
-}
-
-@media (max-width:480px){
-  .hero .left h1{font-size:36px}
-  .hero .left p{font-size:15px}
-  .section-title h2{font-size:24px}
-  .container{padding:24px 12px}
-  .card h3{font-size:14px}
-  .card-desc{font-size:12px}
-  .price{font-size:18px}
-  .btn{font-size:13px;padding:10px 14px;min-height:40px}
-  .cart-button{right:12px;bottom:12px;min-width:52px;min-height:52px;padding:12px}
-  .cart-panel{right:12px;bottom:76px;width:calc(100% - 24px);padding:16px}
-  .thumb{height:120px}
-  /* Locations - Smaller cards on tiny screens */
-  .locations-scroll-container .location-card{flex:0 0 260px}
-  .locations-scroll-container iframe{height:120px}
-  .locations-scroll-container .location-info{padding:14px}
-  .locations-scroll-container h3{font-size:16px}
-  .locations-scroll-container p{font-size:12px}
-  .locations-scroll-container .location-phone{font-size:13px}
-  /* Testimonials - Smaller on tiny screens */
-  .testimonials-scroll .testimonial-card{flex:0 0 260px;padding:16px 14px}
-  .testimonial-text{font-size:13px}
-  .testimonial-author{font-size:12px}
-  .product-page h2{font-size:22px}
-  .form{padding:16px}
-  .modal{padding:16px;width:calc(100% - 24px)}
-  .menu-page-container .search-container-mobile > div{padding:10px 12px}
-  .category-filters-mobile button{padding:8px 12px;font-size:12px}
-}
-`;
-
-
-
-if (typeof document !== 'undefined') {
-  const style = document.createElement('style');
-  style.innerHTML = INJECT_CSS; document.head.appendChild(style);
-}
-
-// ---------- Sample dataset (expanded) ----------
-const SAMPLE_MENU = [
-  // POULETS (Whole grilled chickens)
-  { id: 101, title: 'Poulet Fermier Rôti', cat: 'poulets', desc: 'Poulet fermier entier aux herbes de Provence et citron frais', price: 280, img: '/assets/menu/486505443_653224453981742_2717349209824111003_n.jpg' },
-  { id: 102, title: 'Poulet Garni', cat: 'poulets', desc: 'Poulet rôti servir avec légumes grillés et sauce maison', price: 320, img: '/assets/menu/500131425_699838215987032_4381003076473150448_n.jpg' },
-  { id: 103, title: 'Demi Poulet Premium', cat: 'poulets', desc: 'Demi poulet rôti au feu de bois avec frites maison', price: 180, img: '/assets/menu/502520394_701970282440492_185943894896886123_n.jpg' },
-
-  // COQUELETS (Baby chickens)
-  { id: 201, title: 'Coquelet Rôti', cat: 'coquelets', desc: 'Jeune poulet fermier rôti aux épices', price: 240, img: '/assets/menu/524260736_743742804929906_7168297407142944157_n.jpg' },
-  { id: 202, title: 'Coquelet Double', cat: 'coquelets', desc: 'Deux coquelets rôtis à la braise avec accompagnements', price: 400, img: '/assets/menu/525311389_746771377960382_79534211007598000_n.jpg' },
-
-  // MÉCHOUIS (Whole roasted animals)
-  { id: 301, title: 'Méchoui Agneau', cat: 'mechouis', desc: 'Agneau entier rôti lentement au feu de bois, saveur authentique', price: 480, img: '/assets/menu/525682344_745859348051585_7909368640683066328_n.jpg' },
-  { id: 302, title: 'Méchoui Chèvre', cat: 'mechouis', desc: 'Chèvre jeune rôtie avec sauce béarnaise', price: 420, img: '/assets/menu/525811360_746756687961851_6361567346188804258_n.jpg' },
-  { id: 303, title: 'Méchoui Mixte', cat: 'mechouis', desc: 'Sélection d\'agneau et chèvre pour partager', price: 620, img: '/assets/menu/540225905_772010765436443_1447915217376967714_n.jpg' },
-
-  // GRILLADES (Mixed grills)
-  { id: 401, title: 'Assortiment Grillade', cat: 'grillades', desc: 'Sélection de viandes rôties au feu de bois', price: 550, img: '/assets/menu/540991502_771025415534978_3591720617709454728_n.jpg' },
-  { id: 402, title: 'Côtes d\'Agneau Rôties', cat: 'grillades', desc: 'Côtes d\'agneau grillées au feu de bois avec herbes fraîches', price: 380, img: '/assets/menu/547982097_782451081059078_3851315465183214248_n.jpg' },
-  { id: 403, title: 'Kébab Maison', cat: 'grillades', desc: 'Brochette de viande mariée et grillée à la perfection', price: 220, img: '/assets/menu/548647713_783994197571433_3016064773641344128_n.jpg' },
-
-  // SALADES
-  { id: 501, title: 'Salade Coq Magic', cat: 'salades', desc: 'Salade verte, légumes frais, fromage et vinaigrette maison', price: 120, img: '/assets/menu/552212289_789826993654820_6268778218265962509_n.jpg' },
-  { id: 502, title: 'Salade Méditerranéenne', cat: 'salades', desc: 'Tomates, concombre, olives, feta et huile d\'olive', price: 140, img: '/assets/menu/554646692_791436556827197_8710864013122178493_n.jpg' },
-  { id: 503, title: 'Salade de Jeunes Pousses', cat: 'salades', desc: 'Roquette, épinards, noisettes et sauce balsamique', price: 130, img: '/assets/menu/557124617_794785546492298_2307654867107258961_n.jpg' },
-
-  // BOISSONS (Drinks)
-  { id: 601, title: 'Jus Orange Frais', cat: 'boissons', desc: 'Jus pressé à froid', price: 45, img: '/assets/menu/570003544_816337147670471_1810991576075244509_n.jpg' },
-  { id: 602, title: 'Jus Citron Menthe', cat: 'boissons', desc: 'Boisson rafraîchissante traditionnelle', price: 50, img: '/assets/menu/571111861_817153550922164_5336922176833118175_n.jpg' },
-  { id: 603, title: 'Café Marocain', cat: 'boissons', desc: 'Café corsé avec épices et menthe', price: 30, img: '/assets/menu/571597850_815331741104345_3574222768965869709_n.jpg' },
-  { id: 604, title: 'Thé à la Menthe', cat: 'boissons', desc: 'Thé traditionnel servir chaud', price: 35, img: '/assets/menu/583335324_836284245675761_9116676398525065519_n.jpg' },
-  { id: 605, title: 'Verre de Vin Rouge', cat: 'boissons', desc: 'Sélection du sommelier', price: 65, img: '/assets/menu/584282387_836290955675090_5945154656933095939_n.jpg' },
-
-  // JUS (Fresh juices)
-  { id: 701, title: 'Jus Pomme Carotte', cat: 'jus', desc: 'Mélange frais de fruits et légumes', price: 55, img: '/assets/menu/585483976_837489878888531_2547911776037091173_n.jpg' },
-  { id: 702, title: 'Jus Ananas Frais', cat: 'jus', desc: 'Ananas frais pressé', price: 60, img: '/assets/menu/589911925_843760518261467_8595966983092875529_n.jpg' },
-  { id: 703, title: 'Jus Détox', cat: 'jus', desc: 'Betterave, pomme, gingembre', price: 70, img: '/assets/menu/593295601_845839651386887_5604860664402313022_n.jpg' }
-];
+const CheckoutPage = lazy(() => import('./CheckoutPage'));
+const AdminDashboard = lazy(() => import('./AdminDashboard'));
+const LoginPage = lazy(() => import('./LoginPage'));
+const SignUpPage = lazy(() => import('./SignUpPage'));
+const AccountPage = lazy(() => import('./AccountPage'));
 
 // ---------- Logo (SVG) - Unused but kept for reference ----------
 // Logo component removed - using text-based branding instead
@@ -521,7 +114,7 @@ function Footer() {
     <>
       <div className="container" style={{ paddingBottom: 0 }}>
         <div className="footer-banner">
-          <video style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover', zIndex: 1, filter: 'blur(3px)' }} autoPlay muted loop playsInline preload="auto" poster="/assets/menu/540991502_771025415534978_3591720617709454728_n.jpg">
+          <video style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover', zIndex: 1, filter: 'blur(3px)' }} autoPlay muted loop playsInline preload="metadata" poster="/assets/menu/540991502_771025415534978_3591720617709454728_n.jpg">
             <source src="/assets/videos/AQO7Vjy0kaFcaQxG5tCiBoW2lfOVWgqo2_FJ_wya_6dypjigQotj5eD7ECZBHVGdLhrEfwKMmZDPfzlUzRkvg-ARhRlKvDsdslOf6UY.mp4" type="video/mp4" />
           </video>
           <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', background: 'linear-gradient(135deg,rgba(10,10,10,0.4),rgba(15,15,15,0.7))', zIndex: 2 }} />
@@ -834,7 +427,7 @@ function Hero() {
   const heroVideo = '/assets/videos/AQONWYGfRoaiRLKFjqXZ3H_4OKruJqjPY1Tx0qK2_YTrXxb-TByzb-6QpCTV6d3hUG_eb0iSYdTZ2zs9-If0JURmirCoM8Vlt6vfd7s.mp4';
   return (
     <section className="hero" style={{ position: 'relative' }}>
-      <video style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center', filter: 'blur(3px)' }} autoPlay muted loop playsInline preload="auto" poster="/assets/menu/540991502_771025415534978_3591720617709454728_n.jpg">
+      <video style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center', filter: 'blur(3px)' }} autoPlay muted loop playsInline preload="metadata" poster="/assets/menu/540991502_771025415534978_3591720617709454728_n.jpg">
         <source src={heroVideo} type="video/mp4" />
       </video>
       <div className="hero-overlay" style={{ background: 'linear-gradient(90deg, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.7) 40%, rgba(0,0,0,0.4) 60%, transparent 100%)' }} />
@@ -1165,18 +758,7 @@ function MenuPage() {
     return catMatch && searchMatch;
   }), [query, cat, items]);
 
-  const categories = [
-    { id: 'all', label: 'Tous les Plats', icon: 'all' },
-    { id: 'poulet', label: 'Poulets Rôtis', icon: 'poulets' },
-    { id: 'coquelet', label: 'Coquelets', icon: 'coquelets' },
-    { id: 'mechoui', label: 'Méchouis', icon: 'mechouis' },
-    { id: 'grillade', label: 'Grillades', icon: 'grillades' },
-    { id: 'accompagnement', label: 'Accompagnements', icon: 'salades' },
-    { id: 'salade', label: 'Salades', icon: 'salades' },
-    { id: 'boissons', label: 'Boissons', icon: 'boissons' },
-    { id: 'jus', label: 'Jus Frais', icon: 'jus' },
-    { id: 'menu', label: 'Menus', icon: 'all' }
-  ];
+  const categories = MENU_CATEGORIES;
 
   return (
     <div className="menu-page-container" style={{ paddingTop: 24 }}>
@@ -1405,7 +987,7 @@ function CartPage() {
         </div>
       </div>
 
-      <div className="cart-grid">
+      <div className="cart-page-grid">
         <div className="cart-items">
           {cart.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '40px', color: 'var(--muted)', background: 'var(--card)', borderRadius: '16px', border: '1px solid var(--border)' }}>
@@ -1471,7 +1053,7 @@ function CartPage() {
 
 function ReservePage() {
   const [reservations, setReservations] = useState([]); // Session-only history
-  const [form, setForm] = useState({ name: '', phone: '', date: '', time: '', guests: '2', notes: '' });
+  const [form, setForm] = useState({ name: '', phone: '', date: '', time: '', guests: '2 Personnes', notes: '' });
   const [lastReservation, setLastReservation] = useState(null); // Store submitted values for success modal
   const [showModal, setShowModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -1492,7 +1074,7 @@ function ReservePage() {
         const savedReservation = { ...form, id: result.reservation?.id || Date.now(), created: new Date().toISOString() };
         setReservations([...reservations, savedReservation]);
         setLastReservation({ date: form.date, time: form.time, guests: form.guests }); // Store for modal before reset
-        setForm({ name: '', phone: '', date: '', time: '', guests: '2', notes: '' });
+        setForm({ name: '', phone: '', date: '', time: '', guests: '2 Personnes', notes: '' });
         setShowModal(true);
       } else {
         alert('Erreur: ' + (result.error || 'Impossible de créer la réservation'));
@@ -1515,7 +1097,12 @@ function ReservePage() {
           <input type="time" value={form.time} onChange={e => setForm({ ...form, time: e.target.value })} required />
         </div>
         <select value={form.guests} onChange={e => setForm({ ...form, guests: e.target.value })}>
-          <option>1 Personne</option><option>2 Personnes</option><option>3 Personnes</option><option>4 Personnes</option><option>5 Personnes</option><option>6+ Personnes</option>
+          <option value="1 Personne">1 Personne</option>
+          <option value="2 Personnes">2 Personnes</option>
+          <option value="3 Personnes">3 Personnes</option>
+          <option value="4 Personnes">4 Personnes</option>
+          <option value="5 Personnes">5 Personnes</option>
+          <option value="6+ Personnes">6+ Personnes</option>
         </select>
         <textarea placeholder="Demandes spéciales ou notes" value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} rows={3}></textarea>
         <div style={{ display: 'flex', gap: 8 }}>
@@ -1597,6 +1184,13 @@ function ContactPage() {
         <button className="btn primary" type="submit" disabled={isSubmitting}>
           {isSubmitting ? 'Envoi...' : 'Envoyer le Message'}
         </button>
+        <p style={{ fontSize: '11px', color: 'var(--muted)', marginTop: '16px', textAlign: 'center', lineHeight: '1.5', opacity: 0.8 }}>
+          Ce site est protégé par reCAPTCHA et la
+          <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--text)', textDecoration: 'underline', margin: '0 4px' }}>Politique de confidentialité</a>
+          et les
+          <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--text)', textDecoration: 'underline', margin: '0 4px' }}>Conditions d'utilisation</a>
+          de Google s'appliquent.
+        </p>
       </form>
 
       {messages.length > 0 && (
@@ -1645,18 +1239,6 @@ function UnauthorizedPage() {
 }
 
 // ---------- Document title for SEO / browser tab ----------
-const TITLE_MAP = {
-  '/': 'Coq Magic - Restaurant & Livraison',
-  '/menu': 'Menu - Coq Magic',
-  '/cart': 'Panier - Coq Magic',
-  '/checkout': 'Commander - Coq Magic',
-  '/reserve': 'Réservation - Coq Magic',
-  '/contact': 'Contact - Coq Magic',
-  '/account': 'Mon Compte - Coq Magic',
-  '/login': 'Connexion - Coq Magic',
-  '/signup': 'Inscription - Coq Magic',
-  '/admin': 'Tableau de bord - Coq Magic'
-};
 function DocumentTitle() {
   const { pathname } = useLocation();
   useEffect(() => {
@@ -1675,25 +1257,27 @@ export default function App() {
         <AuthProvider>
           <OrderProvider>
             <div className="app">
-              <Routes>
-                <Route path="/" element={<><HeaderWrapper /><Home /><Footer /></>} />
-                <Route path="/menu" element={<><HeaderWrapper /><MenuPage /><Footer /></>} />
-                <Route path="/product/:id" element={<><HeaderWrapper /><ProductPage /><Footer /></>} />
-                <Route path="/cart" element={<><HeaderWrapper /><CartPage /><Footer /></>} />
-                <Route path="/checkout" element={<><HeaderWrapper /><CheckoutPage /><Footer /></>} />
-                <Route path="/reserve" element={<><HeaderWrapper /><ReservePage /><Footer /></>} />
-                <Route path="/contact" element={<><HeaderWrapper /><ContactPage /><Footer /></>} />
-                <Route path="/account" element={<><HeaderWrapper /><AccountPage /><Footer /></>} />
-                <Route path="/login" element={<LoginPage />} />
-                <Route path="/signup" element={<SignUpPage />} />
-                <Route path="/admin" element={
-                  <ProtectedRoute requiredRole="equipier">
-                    <><HeaderWrapper /><AdminDashboard /><Footer /></>
-                  </ProtectedRoute>
-                } />
-                <Route path="/unauthorized" element={<><HeaderWrapper /><UnauthorizedPage /><Footer /></>} />
-                <Route path="*" element={<><HeaderWrapper /><div className="container"><h2>404 - Page Not Found</h2></div><Footer /></>} />
-              </Routes>
+              <Suspense fallback={<div className="container" style={{ padding: 80, textAlign: 'center', color: 'var(--muted)' }}>Chargement...</div>}>
+                <Routes>
+                  <Route path="/" element={<><HeaderWrapper /><Home /><Footer /></>} />
+                  <Route path="/menu" element={<><HeaderWrapper /><MenuPage /><Footer /></>} />
+                  <Route path="/product/:id" element={<><HeaderWrapper /><ProductPage /><Footer /></>} />
+                  <Route path="/cart" element={<><HeaderWrapper /><CartPage /><Footer /></>} />
+                  <Route path="/checkout" element={<><HeaderWrapper /><CheckoutPage /><Footer /></>} />
+                  <Route path="/reserve" element={<><HeaderWrapper /><ReservePage /><Footer /></>} />
+                  <Route path="/contact" element={<><HeaderWrapper /><ContactPage /><Footer /></>} />
+                  <Route path="/account" element={<><HeaderWrapper /><AccountPage /><Footer /></>} />
+                  <Route path="/login" element={<LoginPage />} />
+                  <Route path="/signup" element={<SignUpPage />} />
+                  <Route path="/admin" element={
+                    <ProtectedRoute requiredRole="equipier">
+                      <><HeaderWrapper /><AdminDashboard /><Footer /></>
+                    </ProtectedRoute>
+                  } />
+                  <Route path="/unauthorized" element={<><HeaderWrapper /><UnauthorizedPage /><Footer /></>} />
+                  <Route path="*" element={<><HeaderWrapper /><div className="container"><h2>404 - Page Not Found</h2></div><Footer /></>} />
+                </Routes>
+              </Suspense>
             </div>
           </OrderProvider>
         </AuthProvider>

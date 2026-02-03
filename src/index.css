@@ -7,7 +7,14 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+
 code {
   font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
     monospace;
+}
+
+/* Hide reCAPTCHA badge but keep it functional (visibility: hidden) as per Google TOS guidelines when legal text is present */
+.grecaptcha-badge {
+  visibility: hidden !important;
+  opacity: 0 !important;
 }
