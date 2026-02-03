@@ -79,27 +79,33 @@ export default function AccountPage() {
     const navigate = useNavigate();
     const { user, profile, signOut, loading, hasRole } = useAuth();
     const [orders, setOrders] = useState([]);
+    const [ordersLoading, setOrdersLoading] = useState(true);
 
     // Load orders: by user_id (logged-in), then by profile phone, then localStorage fallback
     useEffect(() => {
         let cancelled = false;
+        setOrdersLoading(true);
         async function load() {
-            if (user?.id && isSupabaseConfigured()) {
-                const res = await getOrdersByUserId(user.id);
-                if (!cancelled && res.success) {
-                    setOrders(res.orders || []);
-                    return;
+            try {
+                if (user?.id && isSupabaseConfigured()) {
+                    const res = await getOrdersByUserId(user.id);
+                    if (!cancelled && res.success) {
+                        setOrders(res.orders || []);
+                        return;
+                    }
                 }
-            }
-            if (profile?.phone && isSupabaseConfigured()) {
-                const res = await getOrdersByCustomerPhone(profile.phone);
-                if (!cancelled && res.success) {
-                    setOrders(res.orders || []);
-                    return;
+                if (profile?.phone && isSupabaseConfigured()) {
+                    const res = await getOrdersByCustomerPhone(profile.phone);
+                    if (!cancelled && res.success) {
+                        setOrders(res.orders || []);
+                        return;
+                    }
                 }
+                const savedOrders = JSON.parse(localStorage.getItem('coq_orders') || '[]');
+                if (!cancelled) setOrders(savedOrders.slice(-10).reverse());
+            } finally {
+                if (!cancelled) setOrdersLoading(false);
             }
-            const savedOrders = JSON.parse(localStorage.getItem('coq_orders') || '[]');
-            if (!cancelled) setOrders(savedOrders.slice(-10).reverse());
         }
         load();
         return () => { cancelled = true; };
