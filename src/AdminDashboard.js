@@ -14,15 +14,11 @@ import {
     setCustomerBlacklist,
     subscribeToOrders,
     isSupabaseConfigured,
-    getUsers,
     updateUserRole,
-    getMenuItems,
     createMenuItem,
     updateMenuItem,
     deleteMenuItem,
-    getReservations,
     updateReservationStatus,
-    getContactMessages,
     markMessageRead
 } from './supabaseClient';
 import AnalyticsSection from './AnalyticsSection';
@@ -1443,7 +1439,7 @@ export default function AdminDashboard() {
         };
         document.addEventListener('click', unlock, { once: true });
         return () => document.removeEventListener('click', unlock);
-    }, []);
+    }, [soundEnabled]);
 
     const toggleSound = () => {
         if (!soundEnabled) {

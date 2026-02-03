@@ -19,9 +19,9 @@ export default function AnalyticsSection() {
 
     useEffect(() => {
         fetchAnalytics();
-    }, [timeRange]);
+    }, [fetchAnalytics]);
 
-    const fetchAnalytics = async () => {
+    const fetchAnalytics = useCallback(async () => {
         setLoading(true);
         try {
             // Calculate date filter
@@ -76,7 +76,7 @@ export default function AnalyticsSection() {
         } finally {
             setLoading(false);
         }
-    };
+    }, [timeRange]);
 
     const downloadReport = () => {
         if (chartData.length === 0) return;
