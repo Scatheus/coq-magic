@@ -11,8 +11,8 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState, Suspense, lazy } from 'react';
-import { BrowserRouter as Router, Routes, Route, Link, useLocation, useNavigate } from 'react-router-dom';
-import { GoogleReCaptchaProvider, useGoogleReCaptcha } from 'react-google-recaptcha-v3';
+import { BrowserRouter as Router, Routes, Route, Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useGoogleReCaptcha } from 'react-google-recaptcha-v3';
 import { OrderProvider, useOrder } from './OrderContext';
 import { AuthProvider, useAuth } from './AuthContext';
 import ProtectedRoute from './ProtectedRoute';
@@ -774,12 +774,10 @@ function MenuPage() {
   const [cat, setCat] = useState('all');
   // Initial state empty to avoid ghost data
   const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const loadMenu = async () => {
       try {
-        setLoading(true);
         const { getMenuItems } = await import('./supabaseClient');
         const result = await getMenuItems();
         if (IS_DEV) console.log("MenuPage: Fetched items from DB:", result);
@@ -798,8 +796,6 @@ function MenuPage() {
       } catch (err) {
         if (IS_DEV) console.log('Error loading menu:', err);
         // Already showing sample data
-      } finally {
-        setLoading(false);
       }
     };
     loadMenu();
