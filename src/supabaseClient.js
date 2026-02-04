@@ -33,6 +33,14 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     }
 });
 
+const supabaseAnon = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false
+    }
+});
+
 const IS_DEV = process.env.NODE_ENV !== 'production';
 
 // Check if Supabase is configured
@@ -56,8 +64,16 @@ export async function createOrder(orderData) {
         const random = Math.random().toString(36).substring(2, 6).toUpperCase();
         const orderNumber = `COQ-${today}-${random}`;
 
-        const { data: sessionData } = await supabase.auth.getSession();
-        const sessionUserId = sessionData?.session?.user?.id || null;
+        const { data: authData, error: authError } = await supabase.auth.getUser();
+        const hasAuthUser = !authError && !!authData?.user?.id;
+        if (authError) {
+            try {
+                await supabase.auth.signOut({ scope: 'local' });
+            } catch (e) {
+                // ignore sign out errors
+            }
+        }
+        const sessionUserId = hasAuthUser ? authData.user.id : null;
 
         const customerName = String(orderData?.customerName || '').trim().slice(0, 80);
         const customerPhone = String(orderData?.customerPhone || '').trim().slice(0, 30);
@@ -80,30 +96,58 @@ export async function createOrder(orderData) {
             return { success: false, error: 'Panier vide' };
         }
 
-        const { data, error } = await supabase
-            .from('orders')
-            .insert([{
-                order_number: orderNumber,
-                customer_name: customerName,
-                customer_phone: customerPhone,
-                delivery_address: deliveryAddress,
-                delivery_zone: deliveryZone,
-                items,
-                subtotal: orderData.subtotal,
-                delivery_fee: orderData.deliveryFee || 0,
-                tax: orderData.tax ?? Math.round(orderData.subtotal * 0.1),
-                total: orderData.total,
-                payment_method: orderData.paymentMethod || 'COD',
-                payment_status: 'pending',
-                notes,
-                status: 'pending',
-                user_id: sessionUserId
-            }])
-            .select()
-            .single();
+        const client = hasAuthUser ? supabase : supabaseAnon;
+
+        // Prepare insert query
+        let query = client.from('orders').insert([{
+            order_number: orderNumber,
+            customer_name: customerName,
+            customer_phone: customerPhone,
+            delivery_address: deliveryAddress,
+            delivery_zone: deliveryZone,
+            items,
+            subtotal: orderData.subtotal,
+            delivery_fee: orderData.deliveryFee || 0,
+            tax: orderData.tax ?? Math.round(orderData.subtotal * 0.1),
+            total: orderData.total,
+            payment_method: orderData.paymentMethod || 'COD',
+            payment_status: 'pending',
+            notes,
+            status: 'pending',
+            user_id: sessionUserId
+        }]);
+
+        // Only select return data if user is authenticated (allowed by RLS)
+        // Guests can insert (via 'allow_guest_inserts') but cannot select their own rows
+        if (hasAuthUser) {
+            query = query.select().single();
+        }
+
+        const { data, error } = await query;
 
         if (error) throw error;
-        return { success: true, order: data };
+
+        // For guests, we construct the order object manually since we can't select it back
+        const resultOrder = hasAuthUser ? data : {
+            order_number: orderNumber,
+            customer_name: customerName,
+            customer_phone: customerPhone,
+            delivery_address: deliveryAddress,
+            delivery_zone: deliveryZone,
+            items,
+            subtotal: orderData.subtotal,
+            delivery_fee: orderData.deliveryFee || 0,
+            tax: orderData.tax ?? Math.round(orderData.subtotal * 0.1),
+            total: orderData.total,
+            payment_method: orderData.paymentMethod || 'COD',
+            payment_status: 'pending',
+            notes,
+            status: 'pending',
+            user_id: sessionUserId,
+            created_at: new Date().toISOString()
+        };
+
+        return { success: true, order: resultOrder };
     } catch (error) {
         console.error('Error creating order:', error);
         return { success: false, error: error.message };
