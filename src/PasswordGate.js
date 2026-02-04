@@ -27,6 +27,10 @@ export default function PasswordGate({ children }) {
         setUnlocked(isUnlocked());
     }, []);
 
+    if (process.env.NODE_ENV === 'production') {
+        return children;
+    }
+
     // If no password is set in env, allow access (dev mode)
     const sitePassword = process.env.REACT_APP_SITE_PASSWORD;
     if (!sitePassword || unlocked) {

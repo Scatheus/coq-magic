@@ -226,7 +226,6 @@ export default function SignUpPage() {
         <div className="signup-page">
             <div className="signup-card">
                 <div className="signup-logo">
-                    <img src="/coqlogo-133.png" alt="Coq Magic" onError={(e) => { e.target.style.display = 'none'; }} />
                     <h1>Créer un compte</h1>
                     <p>Suivez vos commandes et gagnez des récompenses</p>
                 </div>

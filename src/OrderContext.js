@@ -120,6 +120,12 @@ export function OrderProvider({ children }) {
 
     // Place order (optional userId links order to logged-in account for order history)
     const placeOrder = useCallback(async (customerName, userId = null) => {
+        const last = Number(localStorage.getItem('coq_last_order_submit') || '0');
+        if (Date.now() - last < 15000) {
+            setError('Veuillez patienter quelques secondes avant de repasser une commande');
+            return null;
+        }
+
         if (!meetsMinimum) {
             setError(`Commande minimum: ${minOrder} DH`);
             return null;
@@ -135,14 +141,36 @@ export function OrderProvider({ children }) {
             return null;
         }
 
+        const safeName = String(customerName || '').trim();
+        const safePhone = String(customer?.phone || phoneNumber || '').trim();
+        const safeAddress = String(deliveryAddress || '').trim();
+        const safeNotes = String(orderNotes || '').trim();
+
+        if (safeName.length > 80) {
+            setError('Nom trop long');
+            return null;
+        }
+        if (safePhone.length > 30) {
+            setError('Téléphone invalide');
+            return null;
+        }
+        if (safeAddress.length > 240) {
+            setError('Adresse trop longue');
+            return null;
+        }
+        if (safeNotes.length > 600) {
+            setError('Notes trop longues');
+            return null;
+        }
+
         setIsLoading(true);
         setError(null);
 
         try {
             const orderData = {
-                customerName: customerName,
-                customerPhone: customer?.phone || phoneNumber,
-                deliveryAddress: deliveryAddress,
+                customerName: safeName,
+                customerPhone: safePhone,
+                deliveryAddress: safeAddress,
                 deliveryZone: selectedCity,
                 items: cart.map(item => ({
                     id: item.id,
@@ -155,7 +183,7 @@ export function OrderProvider({ children }) {
                 deliveryFee: deliveryFee,
                 total: total,
                 paymentMethod: 'COD',
-                notes: orderNotes,
+                notes: safeNotes,
                 userId: userId || null
             };
 
@@ -175,20 +203,11 @@ export function OrderProvider({ children }) {
                     }
                     order = result.order;
                 } catch (supabaseError) {
-                    // Fallback to localStorage if Supabase fails/times out
-                    console.warn('Supabase order failed, using localStorage:', supabaseError.message);
-                    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-                    const random = Math.random().toString(36).substring(2, 6).toUpperCase();
-                    order = {
-                        ...orderData,
-                        id: `local-${Date.now()}`,
-                        order_number: `COQ-${today}-${random}`,
-                        status: 'pending',
-                        created_at: new Date().toISOString()
-                    };
-                    const orders = JSON.parse(localStorage.getItem('coq_orders') || '[]');
-                    orders.push(order);
-                    localStorage.setItem('coq_orders', JSON.stringify(orders));
+                    throw new Error(
+                        supabaseError?.message === 'timeout'
+                            ? 'La commande prend trop de temps. Veuillez réessayer.'
+                            : (supabaseError?.message || 'Erreur lors de la commande')
+                    );
                 }
             } else {
                 // Fallback for local testing
@@ -209,6 +228,7 @@ export function OrderProvider({ children }) {
             }
 
             setLastOrder(order);
+            localStorage.setItem('coq_last_order_submit', String(Date.now()));
             clearCart();
             setCheckoutStep('success');
             setIsLoading(false);

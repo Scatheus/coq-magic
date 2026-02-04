@@ -111,17 +111,25 @@ export default function PaginationControls({
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span style={{ color: 'var(--muted)', fontSize: 13 }}>Afficher</span>
                 <select
+                    className="admin-select"
                     value={pageSize}
                     onChange={handlePageSizeChange}
                     disabled={isLoading}
                     style={{
-                        padding: '6px 12px',
-                        borderRadius: 6,
+                        padding: '10px 40px 10px 14px',
+                        borderRadius: 10,
                         background: 'var(--card)',
                         border: '1px solid var(--border)',
                         color: 'var(--text)',
-                        fontSize: 13,
-                        cursor: 'pointer'
+                        fontSize: 14,
+                        cursor: 'pointer',
+                        minHeight: 44,
+                        appearance: 'none',
+                        WebkitAppearance: 'none',
+                        MozAppearance: 'none',
+                        backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='%23999' viewBox='0 0 24 24'%3E%3Cpath d='M7 10l5 5 5-5z'/%3E%3C/svg%3E\")",
+                        backgroundRepeat: 'no-repeat',
+                        backgroundPosition: 'right 14px center'
                     }}
                 >
                     {pageSizeOptions.map(size => (
@@ -142,6 +150,7 @@ export default function PaginationControls({
             <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                 {/* First page */}
                 <button
+                    type="button"
                     onClick={handleFirst}
                     disabled={!canGoPrev || isLoading}
                     title="Première page"
@@ -162,6 +171,7 @@ export default function PaginationControls({
 
                 {/* Previous */}
                 <button
+                    type="button"
                     onClick={handlePrev}
                     disabled={!canGoPrev || isLoading}
                     title="Page précédente"
@@ -196,6 +206,7 @@ export default function PaginationControls({
 
                 {/* Next */}
                 <button
+                    type="button"
                     onClick={handleNext}
                     disabled={!canGoNext || isLoading}
                     title="Page suivante"
@@ -216,6 +227,7 @@ export default function PaginationControls({
 
                 {/* Last page */}
                 <button
+                    type="button"
                     onClick={handleLast}
                     disabled={!canGoNext || isLoading}
                     title="Dernière page"

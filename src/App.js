@@ -10,9 +10,9 @@
  * Performance: font preconnect in index.html, video preload="metadata", code-split routes.
  */
 
-import React, { useEffect, useState, useMemo, lazy, Suspense } from 'react';
-import { BrowserRouter as Router, Routes, Route, Link, useNavigate, useParams, useLocation } from 'react-router-dom';
-import { useGoogleReCaptcha } from 'react-google-recaptcha-v3';
+import React, { useEffect, useMemo, useRef, useState, Suspense, lazy } from 'react';
+import { BrowserRouter as Router, Routes, Route, Link, useLocation, useNavigate } from 'react-router-dom';
+import { GoogleReCaptchaProvider, useGoogleReCaptcha } from 'react-google-recaptcha-v3';
 import { OrderProvider, useOrder } from './OrderContext';
 import { AuthProvider, useAuth } from './AuthContext';
 import ProtectedRoute from './ProtectedRoute';
@@ -21,6 +21,8 @@ import { submitContactWithRecaptcha, isSupabaseConfigured } from './supabaseClie
 import { SAMPLE_MENU } from './data/menuData';
 import { TITLE_MAP, MENU_CATEGORIES } from './data/constants';
 import './App.css';
+
+const IS_DEV = process.env.NODE_ENV !== 'production';
 
 const CheckoutPage = lazy(() => import('./CheckoutPage'));
 const AdminDashboard = lazy(() => import('./AdminDashboard'));
@@ -33,7 +35,7 @@ const AccountPage = lazy(() => import('./AccountPage'));
 
 // ---------- SVG Icons ----------
 function IconSearch() {
-  return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.35-4.35"></path></svg>
+  return <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.35-4.35"></path></svg>
 }
 
 function IconFilter() {
@@ -110,21 +112,62 @@ function Modal({ isOpen, title, message, onClose, actions }) {
 }
 
 function Footer() {
+  const { pathname } = useLocation();
+  const isCheckoutLike = pathname === '/cart' || pathname === '/checkout';
+  const [showBanner, setShowBanner] = useState(!isCheckoutLike);
+
+  useEffect(() => {
+    if (!isCheckoutLike) {
+      setShowBanner(true);
+      return;
+    }
+
+    setShowBanner(false);
+
+    let raf = null;
+    const onScroll = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = null;
+        const doc = document.documentElement;
+        const scrollY = window.scrollY || window.pageYOffset || 0;
+        const scrollable = doc.scrollHeight - window.innerHeight;
+        if (scrollable <= 120) {
+          return;
+        }
+
+        const bottomDistance = doc.scrollHeight - (scrollY + window.innerHeight);
+        if (scrollY > 40 && bottomDistance < 220) {
+          setShowBanner(true);
+        }
+      });
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [isCheckoutLike]);
+
   return (
     <>
-      <div className="container" style={{ paddingBottom: 0 }}>
+      {showBanner && (
         <div className="footer-banner">
-          <video style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover', zIndex: 1, filter: 'blur(3px)' }} autoPlay muted loop playsInline preload="metadata" poster="/assets/menu/540991502_771025415534978_3591720617709454728_n.jpg">
+          <video style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover', zIndex: 1, filter: 'blur(3px)' }} autoPlay muted loop playsInline preload="metadata">
             <source src="/assets/videos/AQO7Vjy0kaFcaQxG5tCiBoW2lfOVWgqo2_FJ_wya_6dypjigQotj5eD7ECZBHVGdLhrEfwKMmZDPfzlUzRkvg-ARhRlKvDsdslOf6UY.mp4" type="video/mp4" />
           </video>
           <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', background: 'linear-gradient(135deg,rgba(10,10,10,0.4),rgba(15,15,15,0.7))', zIndex: 2 }} />
-          <div style={{ position: 'relative', zIndex: 3, textAlign: 'center', color: 'var(--text)', padding: '20px' }}>
-            <h3 style={{ fontSize: '42px', fontWeight: 900, marginBottom: 16, fontFamily: "'Playfair Display', serif" }}>Découvrez Notre Art Culinaire</h3>
-            <p style={{ fontSize: '18px', color: 'rgba(255,255,255,0.9)', marginBottom: 32, maxWidth: '600px', marginInline: 'auto' }}>Grillades authentiques au feu de bois, préparées avec passion pour une expérience inoubliable.</p>
-            <Link to="/menu" onClick={() => window.scrollTo(0, 0)} className="btn primary">Voir le Menu Complet</Link>
+          <div className="container" style={{ position: 'relative', zIndex: 3, textAlign: 'center', color: 'var(--text)' }}>
+            <div style={{ padding: '20px' }}>
+              <h3 style={{ fontSize: '42px', fontWeight: 900, marginBottom: 16, fontFamily: "'Playfair Display', serif" }}>Découvrez Notre Art Culinaire</h3>
+              <p style={{ fontSize: '18px', color: 'rgba(255,255,255,0.9)', marginBottom: 32, maxWidth: '600px', marginInline: 'auto' }}>Grillades authentiques au feu de bois, préparées avec passion pour une expérience inoubliable.</p>
+              <Link to="/menu" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className="btn primary">Voir le Menu Complet</Link>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       <footer className="footer">
         <div className="footer-content">
@@ -425,9 +468,44 @@ function Header({ cartCount, user, profile, onLogout }) {
 function Hero() {
   // Video background for hero section
   const heroVideo = '/assets/videos/AQONWYGfRoaiRLKFjqXZ3H_4OKruJqjPY1Tx0qK2_YTrXxb-TByzb-6QpCTV6d3hUG_eb0iSYdTZ2zs9-If0JURmirCoM8Vlt6vfd7s.mp4';
+  const videoRef = useRef(null);
+  const [videoReady, setVideoReady] = useState(false);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+
+    const onCanPlay = () => setVideoReady(true);
+    el.addEventListener('canplay', onCanPlay);
+    el.addEventListener('playing', onCanPlay);
+
+    const tryPlay = async () => {
+      try {
+        const p = el.play();
+        if (p && typeof p.then === 'function') await p;
+      } catch {
+        // autoplay can be blocked in some environments; keep UI functional
+      }
+    };
+    tryPlay();
+
+    return () => {
+      el.removeEventListener('canplay', onCanPlay);
+      el.removeEventListener('playing', onCanPlay);
+    };
+  }, []);
+
   return (
     <section className="hero" style={{ position: 'relative' }}>
-      <video style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center', filter: 'blur(3px)' }} autoPlay muted loop playsInline preload="metadata" poster="/assets/menu/540991502_771025415534978_3591720617709454728_n.jpg">
+      <video
+        ref={videoRef}
+        style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center', filter: 'blur(3px)', opacity: videoReady ? 1 : 0, transition: 'opacity 220ms ease-out' }}
+        autoPlay
+        muted
+        loop
+        playsInline
+        preload="metadata"
+      >
         <source src={heroVideo} type="video/mp4" />
       </video>
       <div className="hero-overlay" style={{ background: 'linear-gradient(90deg, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.7) 40%, rgba(0,0,0,0.4) 60%, transparent 100%)' }} />
@@ -442,7 +520,7 @@ function Hero() {
           </div>
 
           {/* Free Livraison Badge */}
-          <div style={{ marginTop: 32, display: 'flex', alignItems: 'center', gap: 12, padding: '16px 20px', background: 'linear-gradient(135deg,rgba(220,20,20,0.15),rgba(220,20,20,0.08))', borderRadius: '12px', border: '2px solid rgba(220,20,20,0.3)', width: 'fit-content' }}>
+          <div className="free-livraison-badge" style={{ marginTop: 32, display: 'flex', alignItems: 'center', gap: 12, padding: '16px 20px', background: 'linear-gradient(135deg,rgba(220,20,20,0.15),rgba(220,20,20,0.08))', borderRadius: '12px', border: '2px solid rgba(220,20,20,0.3)', width: 'fit-content' }}>
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="2">
               <circle cx="9" cy="21" r="1"></circle>
               <circle cx="20" cy="21" r="1"></circle>
@@ -478,12 +556,44 @@ function Hero() {
 }
 
 function Home() {
+  const reviews = [
+    { author: 'Fatima Al-Omrani', role: 'Rabat', text: '"Les grillades au feu de bois sont exceptionnelles. Le poulet rôti est succulent et savoureux!"' },
+    { author: 'Mohammed Al-Kharazi', role: 'Salé', text: '"Cuisson traditionnelle au feu de bois incomparable. Un véritable joyau culinaire marocain."' },
+    { author: 'Amina & Hassan', role: 'Rabat', text: '"Méchoui délicieux pour notre mariage. Merci beaucoup Coq Magic pour cette expérience!"' },
+    { author: 'Yousuf Al-Bahri', role: 'Hay Riad', text: '"Tradition marocaine et excellence culinaire. À recommander absolument à tous!"' },
+    { author: 'Zahra Bennani', role: 'Agdal', text: '"Ambiance chaleureuse, service attentif, et cuisine incomparable. Je reviendrai!"' },
+    { author: 'Karim El-Idrissi', role: 'Salé', text: '"La spécialité du méchoui est absolument délicieuse. Meilleur de la région!"' },
+    { author: 'Leila Mansouri', role: 'Rabat', text: '"Personnel très professionnel et les plats sont savoureux! Expérience gastronomique."' },
+    { author: 'Hassan Benjelloun', role: 'Rabat', text: '"Service impeccable, grillades cuites à la perfection. Bravo à toute l\'équipe!"' },
+    { author: 'Nadia El-Bachir', role: 'Salé', text: '"Portions généreuses et le prix est très juste. Je reviendrai certainement!"' },
+    { author: 'Rachid Ben Ali', role: 'Hay Riad', text: '"Meilleure adresse pour les grillades au feu de bois. Je recommande vivement!"' },
+    { author: 'Souad Lahlou', role: 'Agdal', text: '"Atmosphère conviviale et nourriture délicieuse. Parfait pour toute la famille!"' },
+    { author: 'Mohamed Tahir', role: 'Rabat', text: '"Qualité exceptionnelle. Les grillades sont toujours fraîches et savoureuses!"' }
+  ];
+
+  const mid = Math.ceil(reviews.length / 2);
+  const firstRow = reviews.slice(0, mid);
+  const secondRow = reviews.slice(mid);
+
+  const ReviewCard = ({ author, role, text }) => {
+    return (
+      <figure className="review-card">
+        <div className="testimonial-stars">★★★★★</div>
+        <blockquote className="review-text">{text}</blockquote>
+        <div className="review-meta">
+          <div className="testimonial-author">{author}</div>
+          <div className="testimonial-role">{role}</div>
+        </div>
+      </figure>
+    );
+  };
+
   return (
     <main style={{ flex: 1 }}>
       <Hero />
 
       {/* Chef Recommendations */}
-      <section className="container">
+      <section className="container" data-reveal>
         <div className="section-title">
           <div>
             <h2><span>Les</span> <span style={{ color: 'var(--accent)' }}>Recommandations</span></h2>
@@ -497,7 +607,7 @@ function Home() {
       </section>
 
       {/* Testimonials with 2-Row Carousel */}
-      <section className="container">
+      <section className="container" data-reveal>
         <div className="section-title">
           <div>
             <h2><span>Avis de</span> <span style={{ color: 'var(--accent)' }}>Nos Clients</span></h2>
@@ -505,89 +615,28 @@ function Home() {
           </div>
         </div>
 
-        {/* Desktop Version - Animated 2-Row Carousel */}
-        <div className="testimonials-desktop" style={{ marginTop: 48 }}>
-          {[{ dir: 'Left' }, { dir: 'Right' }].map((r, rowIdx) => {
-            const reviews = rowIdx === 0 ? [
-              { author: 'Fatima Al-Omrani', role: 'Rabat', text: '"Les grillades au feu de bois sont exceptionnelles. Le poulet rôti est succulent et savoureux!"' },
-              { author: 'Mohammed Al-Kharazi', role: 'Salé', text: '"Cuisson traditionnelle au feu de bois incomparable. Un véritable joyau culinaire marocain."' },
-              { author: 'Amina & Hassan', role: 'Rabat', text: '"Méchoui délicieux pour notre mariage. Merci beaucoup Coq Magic pour cette expérience!"' },
-              { author: 'Yousuf Al-Bahri', role: 'Hay Riad', text: '"Tradition marocaine et excellence culinaire. À recommander absolument à tous!"' },
-              { author: 'Zahra Bennani', role: 'Agdal', text: '"Ambiance chaleureuse, service attentif, et cuisine incomparable. Je reviendrai!"' },
-              { author: 'Karim El-Idrissi', role: 'Salé', text: '"La spécialité du méchoui est absolument délicieuse. Meilleur de la région!"' }
-            ] : [
-              { author: 'Leila Mansouri', role: 'Rabat', text: '"Personnel très professionnel et les plats sont savoureux! Expérience gastronomique."' },
-              { author: 'Hassan Benjelloun', role: 'Rabat', text: '"Service impeccable, grillades cuites à la perfection. Bravo à toute l\'équipe!"' },
-              { author: 'Nadia El-Bachir', role: 'Salé', text: '"Portions généreuses et le prix est très juste. Je reviendrai certainement!"' },
-              { author: 'Rachid Ben Ali', role: 'Hay Riad', text: '"Meilleure adresse pour les grillades au feu de bois. Je recommande vivement!"' },
-              { author: 'Souad Lahlou', role: 'Agdal', text: '"Atmosphère conviviale et nourriture délicieuse. Parfait pour toute la famille!"' },
-              { author: 'Mohamed Tahir', role: 'Rabat', text: '"Qualité exceptionnelle. Les grillades sont toujours fraîches et savoureuses!"' }
-            ];
-            const allReviews = [...reviews, ...reviews, ...reviews, ...reviews];
-            return (
-              <div key={rowIdx} className="testimonial-row" style={{ position: 'relative', overflow: 'hidden', marginBottom: 24, height: '200px' }}>
-                <div className="testimonial-scroll" style={{ display: 'flex', animation: `carouselScroll${r.dir} 120s linear infinite`, gap: 24, width: 'fit-content' }}>
-                  {allReviews.map((t, i) => (
-                    <div key={i} className="testimonial-card" style={{ flex: '0 0 380px', padding: '24px 20px', borderRadius: '14px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                      <div>
-                        <div className="testimonial-stars" style={{ color: 'var(--accent)', fontSize: '14px', marginBottom: 12 }}>★★★★★</div>
-                        <div className="testimonial-text" style={{ fontSize: '14px', lineHeight: 1.6 }}>{t.text}</div>
-                      </div>
-                      <div style={{ borderTop: '1px solid rgba(220,20,20,0.2)', paddingTop: 12, marginTop: 14 }}>
-                        <div className="testimonial-author" style={{ fontWeight: 700, color: 'var(--accent)', fontSize: '13px' }}>{t.author}</div>
-                        <div className="testimonial-role" style={{ color: 'var(--muted)', fontSize: '11px', marginTop: 2 }}>{t.role}</div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Mobile Version - Horizontal Scroll */}
-        <div className="testimonials-mobile">
-          <div className="testimonials-scroll" style={{ marginTop: 32, display: 'flex', overflowX: 'auto', gap: 16, padding: '16px 0', WebkitOverflowScrolling: 'touch', scrollSnapType: 'x mandatory', scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
-            {[
-              { author: 'Fatima Al-Omrani', role: 'Rabat', text: '"Les grillades au feu de bois sont exceptionnelles!"' },
-              { author: 'Mohammed Al-Kharazi', role: 'Salé', text: '"Cuisson au feu de bois incomparable!"' },
-              { author: 'Amina & Hassan', role: 'Rabat', text: '"Méchoui délicieux pour notre mariage!"' },
-              { author: 'Yousuf Al-Bahri', role: 'Hay Riad', text: '"Tradition et excellence culinaire!"' },
-              { author: 'Zahra Bennani', role: 'Agdal', text: '"Ambiance chaleureuse, cuisine incomparable."' },
-              { author: 'Karim El-Idrissi', role: 'Salé', text: '"Meilleur méchoui de la région!"' },
-              { author: 'Leila Mansouri', role: 'Rabat', text: '"Personnel professionnel, plats savoureux."' },
-              { author: 'Hassan Benjelloun', role: 'Rabat', text: '"Grillades cuites à la perfection!"' },
-              { author: 'Nadia El-Bachir', role: 'Salé', text: '"Portions généreuses, prix juste."' },
-              { author: 'Rachid Ben Ali', role: 'Hay Riad', text: '"Je recommande vivement!"' },
-              { author: 'Souad Lahlou', role: 'Agdal', text: '"Nourriture délicieuse!"' },
-              { author: 'Mohamed Tahir', role: 'Rabat', text: '"Qualité exceptionnelle!"' },
-              { author: 'Lina Darif', role: 'Salé', text: '"Parfait pour les occasions spéciales."' },
-              { author: 'Abdelkrim Saidi', role: 'Hay Riad', text: '"Meilleures grillades que j\'ai mangées!"' },
-              { author: 'Samira Medel', role: 'Agdal', text: '"Je viens chaque semaine en famille!"' },
-              { author: 'Khadija Benali', role: 'Rabat', text: '"Le méchoui fond dans la bouche!"' },
-              { author: 'Ahmed Fassi', role: 'Agdal', text: '"Service rapide sans compromis!"' },
-              { author: 'Meriem Tazi', role: 'Salé', text: '"Ambiance familiale et accueillante."' },
-              { author: 'Sara Bennani', role: 'Rabat', text: '"Excellent rapport qualité-prix!"' },
-              { author: 'Amine Kadiri', role: 'Hay Riad', text: '"Cuisine authentique. 5 étoiles!"' }
-            ].map((t, i) => (
-              <div key={i} className="testimonial-card" style={{ flex: '0 0 280px', scrollSnapAlign: 'start', padding: '20px 16px', borderRadius: '14px' }}>
-                <div className="testimonial-stars" style={{ color: 'var(--accent)', fontSize: '14px', marginBottom: 10 }}>★★★★★</div>
-                <div className="testimonial-text" style={{ fontSize: '14px', lineHeight: 1.5, minHeight: '50px' }}>{t.text}</div>
-                <div style={{ borderTop: '1px solid rgba(220,20,20,0.2)', paddingTop: 10, marginTop: 12 }}>
-                  <div className="testimonial-author" style={{ fontWeight: 700, color: 'var(--accent)', fontSize: '12px' }}>{t.author}</div>
-                  <div className="testimonial-role" style={{ color: 'var(--muted)', fontSize: '11px', marginTop: 2 }}>{t.role}</div>
-                </div>
-              </div>
-            ))}
+        <div className="testimonials-marquee" style={{ marginTop: 48 }}>
+          <div className="marquee-row">
+            <div className="marquee-track">
+              {[...firstRow, ...firstRow].map((t, i) => (
+                <ReviewCard key={`r1-${i}`} author={t.author} role={t.role} text={t.text} />
+              ))}
+            </div>
           </div>
-          <div style={{ textAlign: 'center', marginTop: 12, color: 'var(--muted)', fontSize: '13px' }}>
-            ← Faites glisser pour voir plus d'avis →
+          <div className="marquee-row reverse">
+            <div className="marquee-track">
+              {[...secondRow, ...secondRow].map((t, i) => (
+                <ReviewCard key={`r2-${i}`} author={t.author} role={t.role} text={t.text} />
+              ))}
+            </div>
           </div>
+          <div className="marquee-fade left" />
+          <div className="marquee-fade right" />
         </div>
       </section>
 
       {/* Locations - Horizontal Scroll */}
-      <section className="container">
+      <section className="container" data-reveal>
         <div className="section-title">
           <div>
             <h2><span>Nos</span> <span style={{ color: 'var(--accent)' }}>Localisations</span></h2>
@@ -622,20 +671,23 @@ function Home() {
 }
 
 function MenuPreview() {
-  // Show sample data immediately for instant loading, then update with DB data
-  const [items, setItems] = useState(() => SAMPLE_MENU.slice(0, 6));
+  // Initial state is empty to avoid ghost data
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const loadFeatured = async () => {
       try {
+        setLoading(true);
         // Import dynamically to avoid circular dependency
         const { getMenuItems } = await import('./supabaseClient');
         const result = await getMenuItems();
+        if (IS_DEV) console.log("MenuPage: Fetched items from DB:", result);
         if (result.success && result.items.length > 0) {
           // Filter featured items, or take first 6 if none are featured
           const featured = result.items.filter(i => i.is_featured);
           if (featured.length > 0) {
-            setItems(featured.slice(0, 6).map(dbItem => ({
+            setItems(featured.slice(0, 8).map(dbItem => ({
               id: dbItem.id,
               title: dbItem.title,
               desc: dbItem.description || '',
@@ -644,8 +696,8 @@ function MenuPreview() {
               cat: dbItem.category
             })));
           } else if (result.items.length > 0) {
-            // No featured items, show first 6 from database
-            setItems(result.items.slice(0, 6).map(dbItem => ({
+            // No featured items, show first 8 from database
+            setItems(result.items.slice(0, 8).map(dbItem => ({
               id: dbItem.id,
               title: dbItem.title,
               desc: dbItem.description || '',
@@ -655,17 +707,25 @@ function MenuPreview() {
             })));
           }
         }
-        // If DB is empty or fails, we're already showing SAMPLE_MENU
       } catch (err) {
-        console.error('Error loading featured menu:', err);
-        // Already showing sample data, no action needed
+        if (IS_DEV) console.log('Error loading featured menu:', err);
+      } finally {
+        setLoading(false);
       }
     };
     loadFeatured();
   }, []);
 
+  if (loading) {
+    return <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '40px', marginTop: '60px' }}>
+      {[1, 2, 3].map(i => (
+        <div key={i} style={{ height: '400px', background: 'var(--card)', borderRadius: '16px', animation: 'pulse 1.5s infinite' }}></div>
+      ))}
+    </div>;
+  }
+
   return (
-    <div className="menu-grid" style={{ marginTop: 18 }}>
+    <div className="menu-grid recommendations" style={{ marginTop: 18 }}>
       {items.map(it => <ProductCard key={it.id} item={it} />)}
     </div>
   )
@@ -712,15 +772,17 @@ function AddToCartButton({ item, small }) {
 function MenuPage() {
   const [query, setQuery] = useState('');
   const [cat, setCat] = useState('all');
-  // Show sample data immediately for instant loading
-  const [items, setItems] = useState(() => SAMPLE_MENU);
+  // Initial state empty to avoid ghost data
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const loadMenu = async () => {
       try {
+        setLoading(true);
         const { getMenuItems } = await import('./supabaseClient');
         const result = await getMenuItems();
-        console.log("MenuPage: Fetched items from DB:", result);
+        if (IS_DEV) console.log("MenuPage: Fetched items from DB:", result);
         if (result.success && result.items.length > 0) {
           setItems(result.items.map(dbItem => ({
             id: dbItem.id,
@@ -734,28 +796,79 @@ function MenuPage() {
         }
         // If DB is empty, we're already showing SAMPLE_MENU
       } catch (err) {
-        console.error('Error loading menu:', err);
+        if (IS_DEV) console.log('Error loading menu:', err);
         // Already showing sample data
+      } finally {
+        setLoading(false);
       }
     };
     loadMenu();
   }, []);
 
+  const normalizeCategory = (value) => {
+    if (!value) return '';
+    const v = String(value)
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[_-]+/g, ' ');
+
+    const legacyToReal = {
+      poulets: 'poulet',
+      coquelets: 'poulet',
+      grillades: 'grillade',
+      salades: 'salade'
+    };
+    if (legacyToReal[v]) return legacyToReal[v];
+
+    if (v.endsWith('s')) {
+      const singular = v.slice(0, -1);
+      if (legacyToReal[singular]) return legacyToReal[singular];
+      return singular;
+    }
+    return v;
+  };
+
   const filteredItems = useMemo(() => items.filter(i => {
-    // Normalize categories: handle singular/plural mismatch (poulet/poulets)
-    const itemCat = i.cat.toLowerCase();
-    const filterCat = cat.toLowerCase();
+    const itemCat = normalizeCategory(i.cat);
+    const filterCat = normalizeCategory(cat);
 
-    // Simple category matching with loose equality for singular/plural
-    const catMatch = filterCat === 'all' ||
-      itemCat === filterCat ||
-      itemCat === filterCat + 's' ||
-      filterCat === itemCat + 's';
+    const catMatch = filterCat === 'all' || itemCat === filterCat;
 
-    const searchMatch = i.title.toLowerCase().includes(query.toLowerCase()) ||
-      i.desc.toLowerCase().includes(query.toLowerCase());
+    const q = query.trim().toLowerCase();
+    const searchMatch = !q ||
+      i.title.toLowerCase().includes(q) ||
+      i.desc.toLowerCase().includes(q);
 
     return catMatch && searchMatch;
+  }).slice().sort((a, b) => {
+    const weight = (it) => {
+      if (it?.is_featured) return 0;
+      const c = normalizeCategory(it?.cat);
+      const w = {
+        menu: 1,
+        poulet: 2,
+        grillade: 3,
+        accompagnement: 4,
+        salade: 5,
+        jus: 6,
+        boisson: 7,
+        boissons: 7,
+        dessert: 8
+      };
+      return w[c] ?? 50;
+    };
+
+    const wa = weight(a);
+    const wb = weight(b);
+    if (wa !== wb) return wa - wb;
+
+    const pa = Number(a?.price ?? 0);
+    const pb = Number(b?.price ?? 0);
+    if (pa !== pb) return pb - pa;
+
+    return String(a?.title || '').localeCompare(String(b?.title || ''), 'fr');
   }), [query, cat, items]);
 
   const categories = MENU_CATEGORIES;
@@ -979,7 +1092,7 @@ function CartPage() {
   };
 
   return (
-    <div className="container" style={{ paddingTop: 40, minHeight: '60vh' }}>
+    <div className="container" data-reveal style={{ paddingTop: 40, minHeight: '60vh' }}>
       <div className="section-title">
         <div>
           <h2><span>Votre</span> <span style={{ color: 'var(--accent)' }}>Panier</span></h2>
@@ -1118,8 +1231,8 @@ function ReservePage() {
           {reservations.slice().reverse().map(r => (
             <div key={r.id} className="card" style={{ marginTop: 8 }}>
               <strong style={{ color: 'var(--text)' }}>{r.name}</strong> — {r.date} à {r.time} ({r.guests} {r.guests === '1' ? 'Personne' : 'Personnes'})
-              <div style={{ color: 'var(--muted)' }}>📞 {r.phone} • {r.notes}</div>
-              <div style={{ color: 'var(--accent)', fontSize: '12px', marginTop: 4 }}>✓ Demande envoyée</div>
+              <div style={{ color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 8 }}><IconPhone /> {r.phone} • {r.notes}</div>
+              <div style={{ color: 'var(--accent)', fontSize: '12px', marginTop: 4, display: 'flex', alignItems: 'center', gap: 6 }}><IconCheck /> Demande envoyée</div>
             </div>
           ))}
         </div>
@@ -1137,33 +1250,59 @@ function ReservePage() {
 
 function ContactPage() {
   const [messages, setMessages] = useState([]); // Session-only history
-  const [form, setForm] = useState({ name: '', contact: '', msg: '' });
+  const [form, setForm] = useState({ name: '', contact: '', msg: '', website: '' });
   const [showModal, setShowModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { executeRecaptcha } = useGoogleReCaptcha();
+  const { isAuthenticated } = useAuth();
+  const navigate = useNavigate();
 
   const submit = async e => {
     e.preventDefault();
+    if (!isAuthenticated) {
+      navigate('/login', { state: { from: '/contact' } });
+      return;
+    }
     if (!form.name || !form.contact || !form.msg) {
       alert('Veuillez remplir tous les champs');
+      return;
+    }
+
+    if (form.website) {
+      return;
+    }
+
+    const name = String(form.name).trim();
+    const contact = String(form.contact).trim();
+    const msg = String(form.msg).trim();
+    if (name.length > 80 || contact.length > 120 || msg.length > 1200) {
+      alert('Message trop long');
+      return;
+    }
+
+    const last = Number(localStorage.getItem('coq_last_contact_submit') || '0');
+    if (Date.now() - last < 30000) {
+      alert('Veuillez patienter avant d\'envoyer un autre message');
       return;
     }
 
     setIsSubmitting(true);
     try {
       let result;
+      const safeForm = { name, contact, msg };
       if (executeRecaptcha && isSupabaseConfigured()) {
         const token = await executeRecaptcha('contact');
-        result = await submitContactWithRecaptcha(token, form);
+        result = await submitContactWithRecaptcha(token, safeForm);
       } else {
         const { createContactMessage } = await import('./supabaseClient');
-        result = await createContactMessage(form);
+        result = await createContactMessage(safeForm);
       }
 
       if (result.success) {
-        setMessages([...messages, { ...form, id: result.message?.id || Date.now(), created: new Date().toISOString() }]);
+        localStorage.setItem('coq_last_contact_submit', String(Date.now()));
+        setMessages([...messages, { ...safeForm, id: result.message?.id || Date.now(), created: new Date().toISOString() }]);
         setShowModal(true);
-        setForm({ name: '', contact: '', msg: '' });
+        setForm({ name: '', contact: '', msg: '', website: '' });
       } else {
         alert('Erreur: ' + (result.error || 'Impossible d\'envoyer le message'));
       }
@@ -1177,9 +1316,19 @@ function ContactPage() {
   return (
     <div className="container">
       <div className="section-title"><div><h2><span>Nous</span> <span style={{ color: 'var(--accent)' }}>Contacter</span></h2><div style={{ color: 'var(--muted)' }}>Nous aimerions entendre parler de vous</div></div></div>
+      {!isAuthenticated ? (
+        <div className="card" style={{ maxWidth: 640, margin: '0 auto', padding: 18 }}>
+          <div style={{ color: 'var(--text)', fontWeight: 800, marginBottom: 8 }}>Connexion requise</div>
+          <div style={{ color: 'var(--muted)', marginBottom: 14 }}>Veuillez vous connecter pour envoyer un message.</div>
+          <button className="btn primary" type="button" onClick={() => navigate('/login', { state: { from: '/contact' } })}>
+            Se connecter
+          </button>
+        </div>
+      ) : (
       <form onSubmit={submit} className="form contact-form-container" style={{ maxWidth: 640, margin: '0 auto' }}>
         <input placeholder="Nom complet" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
         <input placeholder="Email ou Téléphone" value={form.contact} onChange={e => setForm({ ...form, contact: e.target.value })} required />
+        <input value={form.website} onChange={e => setForm({ ...form, website: e.target.value })} tabIndex={-1} autoComplete="off" style={{ position: 'absolute', left: -9999, width: 1, height: 1, opacity: 0 }} />
         <textarea placeholder="Votre message" value={form.msg} onChange={e => setForm({ ...form, msg: e.target.value })} rows={5} required></textarea>
         <button className="btn primary" type="submit" disabled={isSubmitting}>
           {isSubmitting ? 'Envoi...' : 'Envoyer le Message'}
@@ -1192,12 +1341,13 @@ function ContactPage() {
           de Google s'appliquent.
         </p>
       </form>
+      )}
 
       {messages.length > 0 && (
         <div style={{ marginTop: 18 }}>
           <h3 style={{ color: 'var(--text)' }}>Messages Envoyés (Session)</h3>
           {messages.slice().reverse().map(m => (
-            <div key={m.id} className="card" style={{ marginTop: 8 }}><strong style={{ color: 'var(--text)' }}>{m.name}</strong> • {m.contact}<div style={{ color: 'var(--muted)', marginTop: 8 }}>{m.msg}</div><div style={{ color: 'var(--accent)', fontSize: '12px', marginTop: 4 }}>✓ Envoyé</div></div>
+            <div key={m.id} className="card" style={{ marginTop: 8 }}><strong style={{ color: 'var(--text)' }}>{m.name}</strong> • {m.contact}<div style={{ color: 'var(--muted)', marginTop: 8 }}>{m.msg}</div><div style={{ color: 'var(--accent)', fontSize: '12px', marginTop: 4, display: 'flex', alignItems: 'center', gap: 6 }}><IconCheck /> Envoyé</div></div>
           ))}
         </div>
       )}
@@ -1248,12 +1398,53 @@ function DocumentTitle() {
   return null;
 }
 
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [pathname]);
+  return null;
+}
+
+function ScrollRevealManager() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const targets = Array.from(document.querySelectorAll('[data-reveal]'));
+    if (targets.length === 0) return;
+
+    targets.forEach(el => el.classList.add('reveal'));
+
+    if (!('IntersectionObserver' in window)) {
+      targets.forEach(el => el.classList.add('is-visible'));
+      return;
+    }
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            io.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -8% 0px' }
+    );
+
+    targets.forEach(el => io.observe(el));
+    return () => io.disconnect();
+  }, [pathname]);
+  return null;
+}
+
 // ---------- Main App ----------
 export default function App() {
   return (
     <PasswordGate>
       <Router>
         <DocumentTitle />
+        <ScrollToTop />
+        <ScrollRevealManager />
         <AuthProvider>
           <OrderProvider>
             <div className="app">

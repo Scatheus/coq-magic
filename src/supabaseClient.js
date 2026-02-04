@@ -33,6 +33,8 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     }
 });
 
+const IS_DEV = process.env.NODE_ENV !== 'production';
+
 // Check if Supabase is configured
 export const isSupabaseConfigured = () => {
     return SUPABASE_URL !== 'YOUR_SUPABASE_URL' &&
@@ -68,6 +70,7 @@ export async function createOrder(orderData) {
                 tax: orderData.tax ?? Math.round(orderData.subtotal * 0.1),
                 total: orderData.total,
                 payment_method: orderData.paymentMethod || 'COD',
+                payment_status: 'pending',
                 notes: orderData.notes || '',
                 status: 'pending',
                 user_id: orderData.userId || null
@@ -95,7 +98,7 @@ export async function getOrders(status = null) {
         const { data: { user }, error: authError } = await supabase.auth.getUser();
 
         if (authError || !user) {
-            console.warn('getOrders: No active session found via getUser()', authError);
+            if (IS_DEV) console.warn('getOrders: No active session found via getUser()', authError);
             return { success: false, error: 'No active session' };
         }
 
@@ -111,14 +114,15 @@ export async function getOrders(status = null) {
         // Execute query
         const { data, error } = await query;
 
-        // DEBUG LOGGING
-        console.log('getOrders DEBUG:', {
-            user_id: user.id,
-            status_filter: status,
-            count: data?.length ?? 0,
-            has_error: !!error,
-            raw_error: error
-        });
+        if (IS_DEV) {
+            console.log('getOrders DEBUG:', {
+                user_id: user.id,
+                status_filter: status,
+                count: data?.length ?? 0,
+                has_error: !!error,
+                raw_error: error
+            });
+        }
 
         if (error) throw error;
         return { success: true, orders: data };
@@ -384,81 +388,6 @@ export function subscribeToOrders(callback) {
         .subscribe();
 }
 
-// ================== OTP VERIFICATION ==================
-
-/**
- * Store OTP code for verification
- * Uses a simple table to store temporary codes
- */
-export async function storeOTP(phone, code) {
-    try {
-        // Delete any existing OTP for this phone
-        await supabase
-            .from('otp_codes')
-            .delete()
-            .eq('phone', phone);
-
-        // Insert new OTP (expires in 5 minutes)
-        const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
-
-        const { error } = await supabase
-            .from('otp_codes')
-            .insert([{ phone, code, expires_at: expiresAt }]);
-
-        if (error) throw error;
-        return { success: true };
-    } catch (error) {
-        console.error('Error storing OTP:', error);
-        return { success: false, error: error.message };
-    }
-}
-
-/**
- * Verify OTP code
- * @param {string} phone - Phone number
- * @param {string} code - OTP code entered by user
- * @returns {boolean} True if valid
- */
-export async function verifyOTP(phone, code) {
-    try {
-        const { data, error } = await supabase
-            .from('otp_codes')
-            .select('*')
-            .eq('phone', phone)
-            .eq('code', code)
-            .gt('expires_at', new Date().toISOString())
-            .single();
-
-        if (error || !data) return { success: false, valid: false };
-
-        // Delete used OTP
-        await supabase
-            .from('otp_codes')
-            .delete()
-            .eq('phone', phone);
-
-        // Mark customer as verified
-        await supabase
-            .from('customers')
-            .update({ is_verified: true })
-            .eq('phone', phone);
-
-        return { success: true, valid: true };
-    } catch (error) {
-        console.error('Error verifying OTP:', error);
-        return { success: false, valid: false };
-    }
-}
-
-// ================== UTILITY FUNCTIONS ==================
-
-/**
- * Generate a 6-digit OTP code
- */
-export function generateOTP() {
-    return Math.floor(100000 + Math.random() * 900000).toString();
-}
-
 /**
  * Format phone number for Morocco (+212)
  * @param {string} phone - Raw phone number
@@ -696,12 +625,21 @@ export async function updateReservationStatus(id, status) {
  * Submit contact form with reCAPTCHA v3 token (calls Edge Function that verifies then inserts)
  * Use this when REACT_APP_RECAPTCHA_SITE_KEY is set to prevent spam.
  */
-export async function submitContactWithRecaptcha(token, msg) {
+export async function submitContactWithRecaptcha(token, msg, accessToken = null) {
     try {
+        let tokenToUse = accessToken;
+        if (!tokenToUse) {
+            const { data } = await supabase.auth.getSession();
+            tokenToUse = data?.session?.access_token || null;
+        }
+
         const url = `${SUPABASE_URL}/functions/v1/contact-with-recaptcha`;
         const res = await fetch(url, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+                'Content-Type': 'application/json',
+                ...(tokenToUse ? { 'Authorization': `Bearer ${tokenToUse}` } : {})
+            },
             body: JSON.stringify({
                 token,
                 name: msg.name,
@@ -724,12 +662,27 @@ export async function submitContactWithRecaptcha(token, msg) {
  */
 export async function createContactMessage(msg) {
     try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        if (!sessionData?.session?.user) {
+            return { success: false, error: 'Veuillez vous connecter' };
+        }
+
+        const name = String(msg?.name || '').trim();
+        const contact = String(msg?.contact || '').trim();
+        const message = String(msg?.msg || msg?.message || '').trim();
+        if (!name || !contact || !message) {
+            return { success: false, error: 'Champs requis manquants' };
+        }
+        if (name.length > 80 || contact.length > 120 || message.length > 1200) {
+            return { success: false, error: 'Message trop long' };
+        }
+
         const { data, error } = await supabase
             .from('contact_messages')
             .insert([{
-                name: msg.name,
-                contact: msg.contact,
-                message: msg.msg || msg.message,
+                name,
+                contact,
+                message,
                 is_read: false
             }])
             .select()

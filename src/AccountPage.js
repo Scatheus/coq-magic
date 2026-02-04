@@ -6,7 +6,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext';
-import { getOrdersByCustomerPhone, getOrdersByUserId, isSupabaseConfigured } from './supabaseClient';
+import { getOrdersByUserId, isSupabaseConfigured } from './supabaseClient';
 
 // SVG Icons
 function IconUser() {
@@ -94,13 +94,6 @@ export default function AccountPage() {
                         return;
                     }
                 }
-                if (profile?.phone && isSupabaseConfigured()) {
-                    const res = await getOrdersByCustomerPhone(profile.phone);
-                    if (!cancelled && res.success) {
-                        setOrders(res.orders || []);
-                        return;
-                    }
-                }
                 const savedOrders = JSON.parse(localStorage.getItem('coq_orders') || '[]');
                 if (!cancelled) setOrders(savedOrders.slice(-10).reverse());
             } finally {
@@ -109,7 +102,7 @@ export default function AccountPage() {
         }
         load();
         return () => { cancelled = true; };
-    }, [user?.id, profile?.phone]);
+    }, [user?.id]);
 
     // Inject styles
     useEffect(() => {

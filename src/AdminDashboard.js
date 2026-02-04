@@ -23,6 +23,8 @@ import {
 } from './supabaseClient';
 import AnalyticsSection from './AnalyticsSection';
 
+const IS_DEV = process.env.NODE_ENV !== 'production';
+
 // 🎵 SON DE NOTIFICATION
 // Fichier personnalisé par l'utilisateur
 const NOTIFICATION_SOUND_URL = "/new-notification-014-363678.mp3";
@@ -55,12 +57,21 @@ const DASHBOARD_CSS = `
     border-color: var(--accent) !important;
     box-shadow: 0 0 0 3px rgba(220, 20, 20, 0.1) !important;
 }
-.admin-dashboard select {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%23888' viewBox='0 0 16 16'%3E%3Cpath d='M8 11L3 6h10l-5 5z'/%3E%3C/svg%3E") !important;
+.admin-dashboard select,
+.admin-dashboard .admin-select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='%23999' viewBox='0 0 24 24'%3E%3Cpath d='M7 10l5 5 5-5z'/%3E%3C/svg%3E") !important;
     background-repeat: no-repeat !important;
-    background-position: right 12px center !important;
-    padding-right: 36px !important;
+    background-position: right 14px center !important;
+    padding-right: 40px !important;
     cursor: pointer !important;
+    min-height: 44px !important;
+    border-radius: 10px !important;
+}
+.admin-dashboard select option,
+.admin-dashboard .admin-select option {
+    background: var(--card) !important;
+    color: var(--text) !important;
+    padding: 12px !important;
 }
 .admin-dashboard input[type="number"]::-webkit-inner-spin-button,
 .admin-dashboard input[type="number"]::-webkit-outer-spin-button {
@@ -69,8 +80,14 @@ const DASHBOARD_CSS = `
 }
 .admin-dashboard input[type="number"] { -moz-appearance: textfield !important; }
 
-/* Menu Grid - 3 columns desktop, 2 columns mobile - SCOPED TO DASHBOARD */
-.admin-dashboard .menu-grid { grid-template-columns: repeat(3, 1fr) !important; gap: 20px !important; }
+/* Menu Grid - 4 columns desktop, 2 columns mobile - SCOPED TO DASHBOARD */
+.admin-dashboard .menu-grid { grid-template-columns: repeat(4, 1fr) !important; gap: 16px !important; }
+
+/* Menu Cards - slightly more compact than public menu cards */
+.admin-dashboard .card { padding: 14px !important; border-radius: 14px !important; }
+.admin-dashboard .card h3 { font-size: 16px !important; margin: 12px 0 8px !important; }
+.admin-dashboard .card .price { font-size: 20px !important; margin-top: 12px !important; }
+.admin-dashboard .card .thumb { margin-bottom: 12px !important; border-radius: 12px !important; }
 
 /* Order Cards */
 .admin-dashboard .order-card { margin-bottom: 12px; }
@@ -92,7 +109,7 @@ const DASHBOARD_CSS = `
     .admin-dashboard .admin-filters { flex-direction: row; width: auto; }
     .admin-dashboard .admin-filters button { width: auto; }
     .admin-dashboard .mobile-card { flex-direction: row; }
-    .admin-dashboard .menu-grid { grid-template-columns: repeat(3, 1fr) !important; }
+    .admin-dashboard .menu-grid { grid-template-columns: repeat(4, 1fr) !important; }
 }
 
 /* Mobile Phone (600px and below) - COMPREHENSIVE FIX */
@@ -222,6 +239,7 @@ const IconUsers = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="no
 const IconMenu = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="18" x2="21" y2="18" /></svg>;
 const IconOrder = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /><polyline points="10 9 9 9 8 9" /></svg>;
 const IconStar = ({ filled }) => <svg width="18" height="18" viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>;
+const IconCalendar = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>;
 const IconPlus = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>;
 const IconEdit = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" /></svg>;
 const IconTrash = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>;
@@ -328,9 +346,9 @@ function OrderCard({ order, onStatusChange, onBlacklist, onShowConfirm }) {
                 title: 'Avancer le statut',
                 message: `Passer la commande au statut "${nextLabel}" ? `,
                 onConfirm: async () => {
-                    console.log('Advancing order', order.id, 'to', statusConfig.next);
+                    if (IS_DEV) console.log('Advancing order', order.id, 'to', statusConfig.next);
                     const result = await onStatusChange(order.id, statusConfig.next);
-                    console.log('Status change result:', result);
+                    if (IS_DEV) console.log('Status change result:', result);
                     if (!result?.success) {
                         alert('Erreur: ' + (result?.error || 'Échec de la mise à jour'));
                     }
@@ -345,9 +363,9 @@ function OrderCard({ order, onStatusChange, onBlacklist, onShowConfirm }) {
             title: 'Annuler la commande',
             message: 'Êtes-vous sûr de vouloir annuler cette commande ? Cette action est irréversible.',
             onConfirm: async () => {
-                console.log('Cancelling order', order.id);
+                if (IS_DEV) console.log('Cancelling order', order.id);
                 const result = await onStatusChange(order.id, 'cancelled');
-                console.log('Cancel result:', result);
+                if (IS_DEV) console.log('Cancel result:', result);
                 if (!result?.success) {
                     alert('Erreur: ' + (result?.error || 'Échec de l\'annulation'));
                 }
@@ -361,9 +379,9 @@ function OrderCard({ order, onStatusChange, onBlacklist, onShowConfirm }) {
             title: 'Bloquer ce client',
             message: `Le numéro ${order.customer_phone} sera blacklisté et ne pourra plus commander.`,
             onConfirm: async () => {
-                console.log('Blacklisting', order.customer_phone);
+                if (IS_DEV) console.log('Blacklisting', order.customer_phone);
                 const result = await onBlacklist(order.customer_phone, true);
-                console.log('Blacklist result:', result);
+                if (IS_DEV) console.log('Blacklist result:', result);
                 if (!result?.success) {
                     alert('Erreur: ' + (result?.error || 'Échec du blocage'));
                 }
@@ -530,7 +548,7 @@ function UsersTab({ onShowConfirm }) {
             const from = (page - 1) * size;
             const to = (page * size) - 1;
 
-            console.log('UsersTab: Loading users page', page, 'filter:', filter);
+            if (IS_DEV) console.log('UsersTab: Loading users page', page, 'filter:', filter);
 
             // Build query
             let query = supabase
@@ -566,7 +584,7 @@ function UsersTab({ onShowConfirm }) {
             setTotalItems(count || 0);
             setTotalPages(count ? Math.ceil(count / size) : 1);
 
-            console.log('UsersTab: Loaded', data?.length, 'of', count, 'users');
+            if (IS_DEV) console.log('UsersTab: Loaded', data?.length, 'of', count, 'users');
         } catch (e) {
             console.error('UsersTab exception:', e);
             setUsers([]);
@@ -636,11 +654,12 @@ function UsersTab({ onShowConfirm }) {
             <div style={{ display: 'flex', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
                 {/* Role Filter Dropdown */}
                 <select
+                    className="admin-select"
                     value={roleFilter}
                     onChange={(e) => handleFilterChange(e.target.value)}
                     style={{
-                        padding: '10px 16px', background: 'var(--card)', color: 'var(--text)',
-                        border: '1px solid var(--border)', borderRadius: 8, fontSize: 14, minWidth: 180
+                        padding: '12px 40px 12px 16px', background: 'var(--card)', color: 'var(--text)',
+                        border: '1px solid var(--border)', borderRadius: 10, fontSize: 14, minWidth: 200, minHeight: 44
                     }}
                 >
                     <option value="staff">Staff</option>
@@ -693,11 +712,12 @@ function UsersTab({ onShowConfirm }) {
                                     {ROLE_CONFIG[user.role]?.label || 'Client'}
                                 </span>
                                 <select
+                                    className="admin-select"
                                     value={user.role || 'client'}
                                     onChange={(e) => handleRoleChange(user, e.target.value)}
                                     style={{
-                                        padding: '8px 12px', background: 'var(--bg)', color: 'var(--text)',
-                                        border: '1px solid var(--border)', borderRadius: 8, fontSize: 13
+                                        padding: '10px 36px 10px 14px', background: 'var(--card)', color: 'var(--text)',
+                                        border: '1px solid var(--border)', borderRadius: 10, fontSize: 13, minHeight: 40
                                     }}
                                 >
                                     <option value="client">Client</option>
@@ -725,7 +745,6 @@ function UsersTab({ onShowConfirm }) {
     );
 }
 
-
 // ============== MENU TAB ==============
 function MenuTab({ onShowConfirm }) {
     const [items, setItems] = useState([]);
@@ -734,12 +753,43 @@ function MenuTab({ onShowConfirm }) {
     const [editItem, setEditItem] = useState(null);
     const [form, setForm] = useState({ title: '', description: '', price: '', category: '', image_url: '', is_featured: false });
     const [recModal, setRecModal] = useState({ show: false, pendingItem: null });
+    const [featuredItems, setFeaturedItems] = useState([]);
 
     // Pagination state
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(20);
     const [totalPages, setTotalPages] = useState(1);
     const [totalItems, setTotalItems] = useState(0);
+
+    const fetchFeaturedItems = useCallback(async () => {
+        try {
+            if (!isSupabaseConfigured()) {
+                setFeaturedItems([]);
+                return [];
+            }
+
+            const { data, error } = await supabase
+                .from('menu_items')
+                .select('id,title,price,image_url,is_featured')
+                .eq('is_featured', true)
+                .order('title', { ascending: true })
+                .limit(50);
+
+            if (error) {
+                console.error('MenuTab fetchFeaturedItems error:', error);
+                setFeaturedItems([]);
+                return [];
+            }
+
+            const list = data || [];
+            setFeaturedItems(list);
+            return list;
+        } catch (e) {
+            console.error('MenuTab fetchFeaturedItems exception:', e);
+            setFeaturedItems([]);
+            return [];
+        }
+    }, []);
 
     const loadMenu = useCallback(async (page = currentPage, size = pageSize) => {
         setLoading(true);
@@ -752,7 +802,7 @@ function MenuTab({ onShowConfirm }) {
             const from = (page - 1) * size;
             const to = (page * size) - 1;
 
-            console.log('MenuTab: Loading page', page, 'range:', from, '-', to);
+            if (IS_DEV) console.log('MenuTab: Loading page', page, 'range:', from, '-', to);
 
             const { data, error, count } = await supabase
                 .from('menu_items')
@@ -771,21 +821,34 @@ function MenuTab({ onShowConfirm }) {
             setTotalItems(count || 0);
             setTotalPages(count ? Math.ceil(count / size) : 1);
 
-            console.log('MenuTab: Loaded', data?.length, 'of', count, 'items');
+            fetchFeaturedItems();
+
+            if (IS_DEV) console.log('MenuTab: Loaded', data?.length, 'of', count, 'items');
         } catch (e) {
             console.error('MenuTab exception:', e);
             setItems([]);
         } finally {
             setLoading(false);
         }
-    }, [currentPage, pageSize]);
+    }, [currentPage, pageSize, fetchFeaturedItems]);
 
     useEffect(() => {
         loadMenu();
     }, [loadMenu]);
 
-    const handlePageChange = (newPage) => setCurrentPage(newPage);
-    const handlePageSizeChange = (newSize) => { setPageSize(newSize); setCurrentPage(1); };
+    useEffect(() => {
+        fetchFeaturedItems();
+    }, [fetchFeaturedItems]);
+
+    const handlePageChange = (newPage) => {
+        setCurrentPage(newPage);
+        loadMenu(newPage, pageSize);
+    };
+    const handlePageSizeChange = (newSize) => {
+        setPageSize(newSize);
+        setCurrentPage(1);
+        loadMenu(1, newSize);
+    };
 
     const handleSubmit = async () => {
         if (!form.title || !form.price || !form.category) return;
@@ -800,11 +863,27 @@ function MenuTab({ onShowConfirm }) {
         };
 
         let result;
-        if (editItem) {
-            result = await updateMenuItem(editItem.id, itemData);
-        } else {
-            result = await createMenuItem(itemData);
+        const isTryingToFeature = !!itemData.is_featured && (!editItem || !editItem.is_featured);
+        if (isTryingToFeature) {
+            const currentFeatured = await fetchFeaturedItems();
+            if (currentFeatured.length >= 8) {
+                if (editItem) {
+                    result = await updateMenuItem(editItem.id, { ...itemData, is_featured: false });
+                    if (result.success) {
+                        setRecModal({ show: true, pendingItem: { ...editItem, ...itemData, is_featured: false } });
+                    }
+                } else {
+                    result = await createMenuItem({ ...itemData, is_featured: false });
+                    if (result.success) {
+                        setRecModal({ show: true, pendingItem: { ...result.item, is_featured: false } });
+                    }
+                }
+                return;
+            }
         }
+
+        if (editItem) result = await updateMenuItem(editItem.id, itemData);
+        else result = await createMenuItem(itemData);
 
         if (result.success) {
             setShowForm(false);
@@ -843,15 +922,21 @@ function MenuTab({ onShowConfirm }) {
         if (item.is_featured) {
             // Unfeature is always allowed
             const result = await updateMenuItem(item.id, { is_featured: false });
-            if (result.success) loadMenu();
+            if (result.success) {
+                fetchFeaturedItems();
+                loadMenu();
+            }
         } else {
             // Feature check limit
-            const featured = items.filter(i => i.is_featured);
-            if (featured.length >= 6) {
+            const currentFeatured = await fetchFeaturedItems();
+            if (currentFeatured.length >= 8) {
                 setRecModal({ show: true, pendingItem: item });
             } else {
                 const result = await updateMenuItem(item.id, { is_featured: true });
-                if (result.success) loadMenu();
+                if (result.success) {
+                    fetchFeaturedItems();
+                    loadMenu();
+                }
             }
         }
     };
@@ -864,6 +949,7 @@ function MenuTab({ onShowConfirm }) {
             await updateMenuItem(recModal.pendingItem.id, { is_featured: true });
         }
         setRecModal({ show: false, pendingItem: null });
+        fetchFeaturedItems();
         loadMenu();
     };
 
@@ -878,11 +964,11 @@ function MenuTab({ onShowConfirm }) {
                     Menu <span style={{ color: 'var(--muted)', fontSize: 14 }}>({totalItems} articles)</span>
                 </h3>
                 <div style={{ display: 'flex', gap: 12 }}>
-                    <button onClick={() => { setEditItem(null); setForm({ title: '', description: '', price: '', category: '', image_url: '', is_featured: false }); setShowForm(true); }}
+                    <button type="button" onClick={(e) => { e.preventDefault(); setEditItem(null); setForm({ title: '', description: '', price: '', category: '', image_url: '', is_featured: false }); setShowForm(true); }}
                         className="btn" style={{ background: 'var(--accent)', color: 'white', display: 'flex', alignItems: 'center', gap: 8 }}>
                         <IconPlus /> Ajouter
                     </button>
-                    <button onClick={() => loadMenu()} className="btn" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); loadMenu(); }} className="btn" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <IconRefresh /> Actualiser
                     </button>
                 </div>
@@ -912,19 +998,16 @@ function MenuTab({ onShowConfirm }) {
                             <input placeholder="Prix (DH) *" type="number" value={form.price}
                                 onChange={e => setForm({ ...form, price: e.target.value })}
                                 style={{ padding: 14, background: 'var(--bg)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 15 }} />
-                            <select value={form.category} onChange={e => setForm({ ...form, category: e.target.value })}
-                                style={{ padding: 14, background: 'var(--bg)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 15 }}>
+                            <select className="admin-select" value={form.category} onChange={e => setForm({ ...form, category: e.target.value })}
+                                style={{ padding: 14, background: 'var(--bg)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 10, fontSize: 15 }}>
                                 <option value="">Catégorie *</option>
-                                <option value="poulet">Poulet</option>
-                                <option value="coquelet">Coquelet</option>
-                                <option value="mechoui">Méchoui</option>
                                 <option value="grillade">Grillade</option>
-                                <option value="accompagnements">Accompagnements</option>
+                                <option value="poulet">Poulet</option>
                                 <option value="salade">Salade</option>
+                                <option value="accompagnement">Accompagnement</option>
+                                <option value="menu">Menu</option>
                                 <option value="boissons">Boissons</option>
-                                <option value="jus">Jus Frais</option>
-                                <option value="desserts">Desserts</option>
-                                <option value="menus">Menus</option>
+                                <option value="jus">Jus</option>
                             </select>
                             <input placeholder="URL de l'image" value={form.image_url}
                                 onChange={e => setForm({ ...form, image_url: e.target.value })}
@@ -940,17 +1023,17 @@ function MenuTab({ onShowConfirm }) {
                                 <input type="checkbox" checked={form.is_featured}
                                     onChange={e => setForm({ ...form, is_featured: e.target.checked })}
                                     style={{ width: 18, height: 18, accentColor: 'var(--accent)' }} />
-                                <span style={{ color: form.is_featured ? 'var(--accent)' : 'var(--text)', fontWeight: form.is_featured ? 600 : 400 }}>
-                                    ⭐ Recommandé (affiché sur la page d'accueil)
+                                <span style={{ color: form.is_featured ? 'var(--accent)' : 'var(--text)', fontWeight: form.is_featured ? 600 : 400, display: 'flex', alignItems: 'center', gap: 8 }}>
+                                    <IconStar filled={form.is_featured} /> Recommandé (affiché sur la page d'accueil)
                                 </span>
                             </label>
 
                             <div style={{ display: 'flex', gap: 12, marginTop: 8 }}>
-                                <button onClick={handleSubmit} style={{
+                                <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleSubmit(); }} style={{
                                     flex: 1, padding: 14, background: 'var(--accent)', color: 'white',
                                     border: 'none', borderRadius: 8, fontWeight: 600, cursor: 'pointer'
                                 }}>{editItem ? 'Modifier' : 'Ajouter'}</button>
-                                <button onClick={() => setShowForm(false)} style={{
+                                <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setShowForm(false); }} style={{
                                     flex: 1, padding: 14, background: 'transparent',
                                     border: '1px solid var(--border)', color: 'var(--muted)', borderRadius: 8, cursor: 'pointer'
                                 }}>Annuler</button>
@@ -966,22 +1049,22 @@ function MenuTab({ onShowConfirm }) {
                     Aucun article dans le menu. Cliquez sur "Ajouter" pour commencer.
                 </div>
             ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 20 }} className="menu-grid">
+                <div className="menu-grid">
                     {items.map(item => (
-                        <div key={item.id} style={{
-                            background: 'var(--card)', border: '1px solid var(--border)',
-                            borderRadius: 12, overflow: 'hidden'
-                        }}>
-                            {item.image_url && (
-                                <div style={{ height: 120, background: `url(${item.image_url}) center/cover`, opacity: item.is_available ? 1 : 0.5 }} />
-                            )}
-                            <div style={{ padding: 16 }}>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
-                                    <h4 style={{ color: 'var(--text)', margin: 0, fontSize: 15 }}>{item.title}</h4>
-                                    <span style={{ color: 'var(--accent)', fontWeight: 700 }}>{item.price} DH</span>
-                                </div>
-                                {item.description && <p style={{ color: 'var(--muted)', fontSize: 13, margin: '0 0 12px' }}>{item.description}</p>}
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div key={item.id} className="card">
+                            <div className="thumb">
+                                {item.image_url ? (
+                                    <img src={item.image_url} alt={item.title} style={{ opacity: item.is_available ? 1 : 0.5 }} />
+                                ) : (
+                                    <div style={{ width: '100%', height: '100%', background: 'var(--bg)' }} />
+                                )}
+                            </div>
+                            <h3>{item.title}</h3>
+                            <p className="card-desc">{item.description}</p>
+                            <div className="price">{item.price} DH</div>
+
+                            <div className="actions" style={{ marginTop: 'auto' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
                                     <span style={{
                                         background: 'rgba(255,255,255,0.1)', padding: '4px 10px',
                                         borderRadius: 20, fontSize: 11, color: 'var(--muted)', textTransform: 'capitalize'
@@ -996,11 +1079,11 @@ function MenuTab({ onShowConfirm }) {
                                         }} title={item.is_featured ? "Retirer des recommandations" : "Ajouter aux recommandations"}>
                                             <IconStar filled={item.is_featured} />
                                         </button>
-                                        <button type="button" onClick={(e) => { e.preventDefault(); handleEdit(item); }} style={{
+                                        <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleEdit(item); }} style={{
                                             padding: 8, background: 'transparent', border: '1px solid var(--border)',
                                             color: 'var(--text)', borderRadius: 6, cursor: 'pointer'
                                         }}><IconEdit /></button>
-                                        <button type="button" onClick={(e) => { e.preventDefault(); handleDelete(item); }} style={{
+                                        <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleDelete(item); }} style={{
                                             padding: 8, background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)',
                                             color: '#ef4444', borderRadius: 6, cursor: 'pointer'
                                         }}><IconTrash /></button>
@@ -1031,15 +1114,15 @@ function MenuTab({ onShowConfirm }) {
                             <div style={{
                                 width: 60, height: 60, background: 'rgba(220, 20, 20, 0.15)',
                                 borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                margin: '0 auto 16px', border: '2px solid var(--accent)'
+                                margin: '0 auto 16px', border: '2px solid var(--accent)', color: 'var(--accent)'
                             }}>
-                                <span style={{ fontSize: 28 }}>⭐</span>
+                                <IconStar filled />
                             </div>
                             <h3 style={{ color: 'var(--text)', margin: '0 0 8px', fontSize: 20, fontWeight: 700 }}>
                                 Limite Atteinte
                             </h3>
                             <p style={{ color: 'var(--muted)', margin: 0, fontSize: 14, lineHeight: 1.5 }}>
-                                Maximum <strong style={{ color: 'var(--accent)' }}>6 recommandations</strong> autorisées
+                                Maximum <strong style={{ color: 'var(--accent)' }}>8 recommandations</strong> autorisées
                             </p>
                         </div>
 
@@ -1056,7 +1139,7 @@ function MenuTab({ onShowConfirm }) {
 
                         {/* Featured Items List */}
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: '35vh', overflowY: 'auto', marginBottom: 20 }}>
-                            {items.filter(i => i.is_featured).map(feat => (
+                            {featuredItems.map(feat => (
                                 <div key={feat.id} className="rec-modal-item" onClick={() => handleReplaceRec(feat)} style={{
                                     padding: 14, border: '1px solid var(--border)', borderRadius: 12,
                                     cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
@@ -1148,7 +1231,7 @@ function ReservationsTab({ onShowConfirm }) {
             const from = (page - 1) * size;
             const to = (page * size) - 1;
 
-            console.log('ReservationsTab: Loading page', page, 'range:', from, '-', to);
+            if (IS_DEV) console.log('ReservationsTab: Loading page', page, 'range:', from, '-', to);
 
             const { data, error, count } = await supabase
                 .from('reservations')
@@ -1166,9 +1249,9 @@ function ReservationsTab({ onShowConfirm }) {
             setTotalItems(count || 0);
             setTotalPages(count ? Math.ceil(count / size) : 1);
 
-            console.log('ReservationsTab: Loaded', data?.length, 'of', count, 'reservations');
+            if (IS_DEV) console.log('ReservationsTab: Loaded', data?.length, 'of', count, 'reservations');
         } catch (e) {
-            console.warn('ReservationsTab load:', e?.message || e);
+            if (IS_DEV) console.warn('ReservationsTab load:', e?.message || e);
             setReservations([]);
         } finally {
             setLoading(false);
@@ -1229,10 +1312,10 @@ function ReservationsTab({ onShowConfirm }) {
                                         {res.status === 'confirmed' ? 'Confirmé' : res.status === 'cancelled' ? 'Annulé' : 'En attente'}
                                     </span>
                                 </div>
-                                <div style={{ color: 'var(--muted)', fontSize: 13, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                                    <span>📅 {res.date} à {res.time}</span>
-                                    <span>👥 {res.guests} pers.</span>
-                                    <span>📞 {res.phone}</span>
+                                <div style={{ color: 'var(--muted)', fontSize: 13, display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+                                    <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><IconCalendar /> {res.date} à {res.time}</span>
+                                    <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><IconUsers /> {res.guests} pers.</span>
+                                    <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><IconPhone /> {res.phone}</span>
                                 </div>
                                 {res.notes && (
                                     <div style={{ marginTop: 6, fontSize: 13, color: 'var(--text)', fontStyle: 'italic', background: 'rgba(255,255,255,0.05)', padding: '4px 8px', borderRadius: 6, display: 'inline-block' }}>
@@ -1302,7 +1385,7 @@ function MessagesTab({ onShowConfirm }) {
             const from = (page - 1) * size;
             const to = (page * size) - 1;
 
-            console.log('MessagesTab: Loading page', page, 'range:', from, '-', to);
+            if (IS_DEV) console.log('MessagesTab: Loading page', page, 'range:', from, '-', to);
 
             const { data, error, count } = await supabase
                 .from('contact_messages')
@@ -1320,9 +1403,9 @@ function MessagesTab({ onShowConfirm }) {
             setTotalItems(count || 0);
             setTotalPages(count ? Math.ceil(count / size) : 1);
 
-            console.log('MessagesTab: Loaded', data?.length, 'of', count, 'messages');
+            if (IS_DEV) console.log('MessagesTab: Loaded', data?.length, 'of', count, 'messages');
         } catch (e) {
-            console.warn('MessagesTab load:', e?.message || e);
+            if (IS_DEV) console.warn('MessagesTab load:', e?.message || e);
             setMessages([]);
         } finally {
             setLoading(false);
@@ -1423,7 +1506,6 @@ export default function AdminDashboard() {
     const lastProcessedOrderRef = React.useRef(null);
     const [soundEnabled, setSoundEnabled] = useState(false);
 
-
     // Initialize Audio
     useEffect(() => {
         audioRef.current = new Audio(NOTIFICATION_SOUND_URL);
@@ -1475,17 +1557,17 @@ export default function AdminDashboard() {
         }
     };
 
-    console.log('AdminDashboard: Profile:', profile);
-    console.log('AdminDashboard: UserRole:', userRole);
+    if (IS_DEV) console.log('AdminDashboard: Profile:', profile);
+    if (IS_DEV) console.log('AdminDashboard: UserRole:', userRole);
 
-    const canManageMenu = ['admin', 'manager'].includes(userRole);
+    const canManageMenu = ['admin', 'manager', 'gerant'].includes(userRole);
     const canManageUsers = ['admin'].includes(userRole);
 
-    console.log('AdminDashboard: Permissions:', { canManageMenu, canManageUsers });
+    if (IS_DEV) console.log('AdminDashboard: Permissions:', { canManageMenu, canManageUsers });
 
     // Reservations and Messages access (Manager and Admin)
-    const canManageReservations = ['admin', 'manager', 'equipier'].includes(userRole);
-    const canManageMessages = ['admin', 'manager'].includes(userRole);
+    const canManageReservations = ['admin', 'manager', 'gerant', 'equipier'].includes(userRole);
+    const canManageMessages = ['admin', 'manager', 'gerant'].includes(userRole);
 
     const [activeTab, setActiveTab] = useState('orders');
     const [orders, setOrders] = useState([]);
@@ -1516,7 +1598,7 @@ export default function AdminDashboard() {
             const from = (page - 1) * size;
             const to = (page * size) - 1;
 
-            console.log('AdminDashboard: Fetching orders page', page, 'range:', from, '-', to);
+            if (IS_DEV) console.log('AdminDashboard: Fetching orders page', page, 'range:', from, '-', to);
 
             // Paginated Supabase call with count
             const { data, error, count } = await supabase
@@ -1526,12 +1608,13 @@ export default function AdminDashboard() {
                 .range(from, to);
 
             // DEBUG: Log raw response
-            console.log('AdminDashboard DEBUG:', {
+            if (IS_DEV) console.log('AdminDashboard DEBUG:', {
                 page,
                 pageSize: size,
                 data_count: data?.length ?? 'null',
-                total_count: count,
-                has_error: !!error
+                count: count ?? 'null',
+                from,
+                to
             });
 
             if (error) {
@@ -1553,7 +1636,7 @@ export default function AdminDashboard() {
             setTotalItems(count || 0);
             setTotalPages(count ? Math.ceil(count / size) : 1);
 
-            console.log('AdminDashboard: Loaded', data.length, 'of', count, 'total orders');
+            if (IS_DEV) console.log('AdminDashboard: Loaded', data.length, 'of', count, 'total orders');
             return true;
         } catch (e) {
             console.error('AdminDashboard loadOrders exception:', e);
@@ -1587,11 +1670,11 @@ export default function AdminDashboard() {
     // Load orders when session is ready and managing subscriptions
     useEffect(() => {
         if (!sessionReady) {
-            console.log('AdminDashboard: Waiting for session...');
+            if (IS_DEV) console.log('AdminDashboard: Waiting for session...');
             return;
         }
 
-        console.log('AdminDashboard: Session ready, loading data...');
+        if (IS_DEV) console.log('AdminDashboard: Session ready, loading data...');
 
         // Load orders first
         loadOrders();
@@ -1608,7 +1691,7 @@ export default function AdminDashboard() {
                     if (lastProcessedOrderRef.current === newOrder.id) return;
                     lastProcessedOrderRef.current = newOrder.id;
 
-                    console.log('🔔 New Order Received:', newOrder.order_number);
+                    if (IS_DEV) console.log(' New Order Received:', newOrder.order_number);
 
                     // Show Toast
                     toast.success(`Nouvelle commande #${newOrder.order_number || ''}!`, {
@@ -1631,19 +1714,19 @@ export default function AdminDashboard() {
                             const playPromise = audioRef.current.play();
                             if (playPromise !== undefined) {
                                 playPromise.catch(error => {
-                                    console.warn("Audio play blocked/failed:", error);
+                                    if (IS_DEV) console.warn("Audio play blocked/failed:", error);
                                 });
                             }
                         } catch (e) {
                             console.error("Audio error:", e);
                         }
                     } else {
-                        console.log('Sound skipped (enabled:', soundEnabled, ')');
+                        if (IS_DEV) console.log('Sound skipped (enabled:', soundEnabled, ')');
                     }
                 }
 
                 // Always reload data on any event (INSERT/UPDATE/DELETE)
-                console.log('AdminDashboard: Realtime event:', payload.eventType);
+                if (IS_DEV) console.log('AdminDashboard: Realtime event:', payload.eventType);
                 loadOrders();
             });
         }
@@ -1655,9 +1738,9 @@ export default function AdminDashboard() {
 
     // Handle status change
     const handleStatusChange = async (orderId, newStatus) => {
-        console.log('handleStatusChange called:', orderId, newStatus);
+        if (IS_DEV) console.log('handleStatusChange called:', orderId, newStatus);
         const result = await updateOrderStatus(orderId, newStatus);
-        console.log('updateOrderStatus result:', result);
+        if (IS_DEV) console.log('updateOrderStatus result:', result);
         if (result.success) {
             loadOrders();
         }
@@ -1666,10 +1749,12 @@ export default function AdminDashboard() {
 
     // Handle blacklist
     const handleBlacklist = async (phone, blacklist) => {
-        console.log('handleBlacklist called:', phone, blacklist);
+        if (IS_DEV) console.log('handleBlacklist called:', phone, blacklist);
         const result = await setCustomerBlacklist(phone, blacklist);
-        console.log('setCustomerBlacklist result:', result);
-        return result; // Return result for callback to check
+        if (result.success) {
+            loadOrders();
+        }
+        return result;
     };
 
     // Show confirmation modal
@@ -1765,7 +1850,7 @@ export default function AdminDashboard() {
             <div style={{ display: 'flex', gap: 8, marginBottom: 24, overflowX: 'auto', paddingBottom: 8 }}>
                 {[
                     { id: 'orders', label: 'Commandes', icon: <IconOrder />, show: true },
-                    { id: 'stats', label: 'Statistiques', icon: <IconChart />, show: (userRole === 'admin' || userRole === 'gerant') },
+                    { id: 'stats', label: 'Statistiques', icon: <IconChart />, show: (userRole === 'admin' || userRole === 'manager' || userRole === 'gerant') },
                     { id: 'reservations', label: 'Réservations', icon: <IconClock />, show: canManageReservations },
                     { id: 'messages', label: 'Messages', icon: <IconEmail />, show: canManageMessages },
                     { id: 'users', label: 'Utilisateurs', icon: <IconUsers />, show: canManageUsers },
@@ -1783,7 +1868,7 @@ export default function AdminDashboard() {
             </div>
 
             {/* Statistics Tab */}
-            {activeTab === 'stats' && (userRole === 'admin' || userRole === 'gerant') && (
+            {activeTab === 'stats' && (userRole === 'admin' || userRole === 'manager' || userRole === 'gerant') && (
                 <AnalyticsSection />
             )}
 

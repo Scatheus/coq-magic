@@ -24,6 +24,8 @@ const ROLE_HIERARCHY = {
 
 const VALID_ROLES = ['admin', 'manager', 'equipier', 'client'];
 
+const IS_DEV = process.env.NODE_ENV !== 'production';
+
 // Role can come from: 1) JWT app_metadata (after Supabase SQL sets raw_app_meta_data), 2) user_profiles table
 function getRoleFromUser(user) {
     const fromJwt = user?.app_metadata?.user_role;
@@ -42,7 +44,7 @@ export function AuthProvider({ children }) {
     useEffect(() => {
         let isMounted = true;
         let timeoutId = null;
-        console.log('AuthProvider: Initializing...');
+        if (IS_DEV) console.log('AuthProvider: Initializing...');
 
         const initAuth = async () => {
             try {
@@ -58,12 +60,8 @@ export function AuthProvider({ children }) {
                     try {
                         const parsed = JSON.parse(savedProfile);
                         if (parsed && parsed.role && parsed.id && parsed.email) {
-                            console.log('AuthProvider: Restored profile from localStorage:', parsed);
-                            // Set a temporary user object from cached data
-                            setUser({ id: parsed.id, email: parsed.email });
+                            if (IS_DEV) console.log('AuthProvider: Restored profile from localStorage:', parsed);
                             setProfile(parsed);
-                            // IMPORTANT: Set loading to false NOW so dashboard can render
-                            setLoading(false);
                             if (timeoutId) clearTimeout(timeoutId);
                         }
                     } catch (e) {
@@ -74,7 +72,7 @@ export function AuthProvider({ children }) {
 
                 // STEP 3: Get session from Supabase (runs even if we already showed cached data)
                 // This will update the user with a REAL session token for API calls
-                console.log('AuthProvider: Getting Supabase session...');
+                if (IS_DEV) console.log('AuthProvider: Getting Supabase session...');
                 const { data: { session }, error: sessionError } = await supabase.auth.getSession();
 
                 if (sessionError) {
@@ -84,7 +82,7 @@ export function AuthProvider({ children }) {
                 if (!isMounted) return;
 
                 if (session?.user) {
-                    console.log('Auth: Session restored for', session.user.email);
+                    if (IS_DEV) console.log('Auth: Session restored for', session.user.email);
                     // Update with real user object (has valid auth token)
                     setUser(session.user);
                     setSessionReady(true); // Signal that API calls can now work
@@ -115,7 +113,7 @@ export function AuthProvider({ children }) {
                     }
                 } else {
                     // No session - user is not logged in
-                    console.log('Auth: No session found - clearing cache');
+                    if (IS_DEV) console.log('Auth: No session found - clearing cache');
                     setUser(null);
                     setProfile(null);
                     localStorage.removeItem('coq_profile');
@@ -123,7 +121,7 @@ export function AuthProvider({ children }) {
             } catch (err) {
                 // Suppress AbortError - this happens during React StrictMode double-mounting
                 if (err.name === 'AbortError') {
-                    console.log('Auth init aborted (expected during development)');
+                    if (IS_DEV) console.log('Auth init aborted (expected during development)');
                     return;
                 }
                 console.error('Auth init error:', err);
@@ -138,7 +136,7 @@ export function AuthProvider({ children }) {
         // Failsafe timeout (reduced to 5s since we show cached data immediately)
         timeoutId = setTimeout(() => {
             if (isMounted) {
-                console.warn('Auth init timeout (5s) - forcing loading to false');
+                if (IS_DEV) console.warn('Auth init timeout (5s) - forcing loading to false');
                 setLoading(false);
             }
         }, 5000);
@@ -153,7 +151,7 @@ export function AuthProvider({ children }) {
                 // SYNCHRONOUS ONLY - no await here to avoid deadlock!
                 if (!isMounted) return;
 
-                console.log('Auth event:', event);
+                if (IS_DEV) console.log('Auth event:', event);
 
                 if (!session?.user) {
                     if (event === 'SIGNED_OUT') {
@@ -185,7 +183,7 @@ export function AuthProvider({ children }) {
                 setTimeout(async () => {
                     if (!isMounted) return;
                     try {
-                        console.log('Fetching profile for:', session.user.email);
+                        if (IS_DEV) console.log('Fetching profile for:', session.user.email);
 
                         let { data: profileData, error: profileError } = await supabase
                             .from('user_profiles')
@@ -358,7 +356,7 @@ export function AuthProvider({ children }) {
 
 // Check if user has required role
 const hasRole = (requiredRole) => {
-    if (!profile) return false;
+    if (!sessionReady || !profile) return false;
     const userLevel = ROLE_HIERARCHY[profile.role] || 0;
     const requiredLevel = ROLE_HIERARCHY[requiredRole] || 0;
     return userLevel >= requiredLevel;
@@ -366,6 +364,7 @@ const hasRole = (requiredRole) => {
 
 // Check exact role match
 const isRole = (role) => {
+    if (!sessionReady) return false;
     return profile?.role === role;
 };
 
@@ -442,11 +441,11 @@ const getStaffMembers = async () => {
 
 const value = {
     user,
-    profile,
+    profile: sessionReady ? profile : null,
     loading,
     error,
     sessionReady, // True when Supabase session is valid for API calls
-    isAuthenticated: !!user,
+    isAuthenticated: !!user && sessionReady,
     signUp,
     signIn,
     signInWithGoogle,

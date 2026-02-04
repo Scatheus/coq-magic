@@ -102,7 +102,7 @@ export default function CheckoutPage() {
 
     if (step === 3 && lastOrder) {
         return (
-            <div className="container" style={{ paddingTop: 40, minHeight: '60vh', textAlign: 'center' }}>
+            <div className="container" data-reveal style={{ paddingTop: 40, minHeight: '60vh', textAlign: 'center' }}>
                 <div style={{ maxWidth: 600, margin: '0 auto' }}>
                     <div style={{
                         width: 80,
@@ -162,12 +162,13 @@ export default function CheckoutPage() {
     }
 
     return (
-        <div className="container" style={{ paddingTop: 40, minHeight: '80vh', maxWidth: '100%', overflowX: 'hidden' }}>
+        <div className="container" data-reveal style={{ paddingTop: 40, minHeight: '80vh', maxWidth: '100%', overflowX: 'hidden' }}>
             {/* Steps Header */}
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 40, gap: 16 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, opacity: step >= 1 ? 1 : 0.5 }}>
                     <div style={{
-                        width: 28, height: 28,
+                        width: 28,
+                        height: 28,
                         borderRadius: '50%',
                         background: step >= 1 ? 'var(--accent)' : 'var(--card)',
                         color: step >= 1 ? 'white' : 'var(--muted)',
