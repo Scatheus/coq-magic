@@ -56,24 +56,48 @@ export async function createOrder(orderData) {
         const random = Math.random().toString(36).substring(2, 6).toUpperCase();
         const orderNumber = `COQ-${today}-${random}`;
 
+        const { data: sessionData } = await supabase.auth.getSession();
+        const sessionUserId = sessionData?.session?.user?.id || null;
+
+        const customerName = String(orderData?.customerName || '').trim().slice(0, 80);
+        const customerPhone = String(orderData?.customerPhone || '').trim().slice(0, 30);
+        const deliveryAddress = String(orderData?.deliveryAddress || '').trim().slice(0, 240);
+        const deliveryZone = orderData?.deliveryZone ?? null;
+        const notes = String(orderData?.notes || '').trim().slice(0, 600);
+
+        const rawItems = Array.isArray(orderData?.items) ? orderData.items : [];
+        const items = rawItems
+            .slice(0, 50)
+            .map((it) => ({
+                id: it?.id,
+                title: String(it?.title || '').slice(0, 120),
+                price: Number(it?.price ?? 0),
+                qty: Math.max(1, Math.min(99, Number(it?.qty ?? 1)))
+            }))
+            .filter((it) => it.id != null && it.qty > 0);
+
+        if (items.length === 0) {
+            return { success: false, error: 'Panier vide' };
+        }
+
         const { data, error } = await supabase
             .from('orders')
             .insert([{
                 order_number: orderNumber,
-                customer_name: orderData.customerName,
-                customer_phone: orderData.customerPhone,
-                delivery_address: orderData.deliveryAddress,
-                delivery_zone: orderData.deliveryZone,
-                items: orderData.items,
+                customer_name: customerName,
+                customer_phone: customerPhone,
+                delivery_address: deliveryAddress,
+                delivery_zone: deliveryZone,
+                items,
                 subtotal: orderData.subtotal,
                 delivery_fee: orderData.deliveryFee || 0,
                 tax: orderData.tax ?? Math.round(orderData.subtotal * 0.1),
                 total: orderData.total,
                 payment_method: orderData.paymentMethod || 'COD',
                 payment_status: 'pending',
-                notes: orderData.notes || '',
+                notes,
                 status: 'pending',
-                user_id: orderData.userId || null
+                user_id: sessionUserId
             }])
             .select()
             .single();
