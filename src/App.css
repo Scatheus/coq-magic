@@ -1157,7 +1157,7 @@ section {
 
 .marquee-track {
   display: flex;
-  gap: 20px;
+  gap: 14px;
   width: max-content;
   animation: testimonialsMarquee 28s linear infinite;
   will-change: transform
@@ -1181,7 +1181,7 @@ section {
 }
 
 .review-card {
-  flex: 0 0 360px;
+  flex: 0 0 400px;
   background: linear-gradient(135deg, rgba(220, 20, 20, 0.15), rgba(230, 57, 70, 0.1));
   padding: 22px 18px;
   border-radius: 14px;
@@ -1947,12 +1947,12 @@ section {
   }
 
   .marquee-track {
-    gap: 12px;
+    gap: 10px;
     animation-duration: 20s
   }
 
   .review-card {
-    flex: 0 0 220px;
+    flex: 0 0 260px;
     padding: 14px 12px;
     border-radius: 12px
   }
