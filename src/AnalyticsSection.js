@@ -26,10 +26,18 @@ export default function AnalyticsSection() {
             const now = new Date();
             let startDate = new Date();
 
-            if (timeRange === 'day') startDate.setDate(now.getDate() - 1);
-            else if (timeRange === 'week') startDate.setDate(now.getDate() - 7);
-            else if (timeRange === 'month') startDate.setMonth(now.getMonth() - 1);
-            else if (timeRange === 'year') startDate.setFullYear(now.getFullYear() - 1);
+            if (timeRange === 'day') {
+                startDate.setHours(0, 0, 0, 0); // Start of today
+            } else if (timeRange === 'week') {
+                startDate.setDate(now.getDate() - 7);
+                startDate.setHours(0, 0, 0, 0);
+            } else if (timeRange === 'month') {
+                startDate.setMonth(now.getMonth() - 1);
+                startDate.setHours(0, 0, 0, 0);
+            } else if (timeRange === 'year') {
+                startDate.setFullYear(now.getFullYear() - 1);
+                startDate.setHours(0, 0, 0, 0);
+            }
 
             const isoDate = startDate.toISOString();
 

@@ -194,15 +194,14 @@ function Footer() {
               <Link to="/reserve" onClick={() => window.scrollTo(0, 0)}>Faire une Réservation</Link>
               <Link to="/contact" onClick={() => window.scrollTo(0, 0)}>Nous Contacter</Link>
               <Link to="/account" onClick={() => window.scrollTo(0, 0)}>Compte Client</Link>
-              <Link to="/admin" onClick={() => window.scrollTo(0, 0)}>Accès Staff</Link>
+              {/* Removed Access Staff per request */}
             </div>
           </div>
 
           <div className="footer-section">
             <h4>Horaires</h4>
-            <p><strong>Lundi - Jeudi</strong><br />10:00 - 23:00</p>
-            <p><strong>Vendredi - Samedi</strong><br />10:00 - 00:00</p>
-            <p><strong>Dimanche</strong><br />10:00 - 22:00</p>
+
+            <p><strong>Tous les jours</strong><br />11h30 - Minuit</p>
           </div>
 
           <div className="footer-section">
@@ -515,8 +514,8 @@ function Hero() {
           <h1 className="hero-title"><span>Coq</span> <span style={{ color: 'var(--accent)' }}>Magic</span></h1>
           <p className="hero-desc">Restaurant spécialisé dans les grillades au feu de bois. Poulets, Coquelets, Méchouis rôtis lentement pour une saveur incomparable. Une expérience culinaire authentique qui ravit vos papilles.</p>
           <div className="hero-buttons" style={{ marginTop: 28, display: 'flex', gap: 20, flexWrap: 'wrap' }}>
-            <Link to="/reserve" onClick={() => window.scrollTo(0, 0)} className="btn primary">Réserver une Table</Link>
-            <Link to="/menu" onClick={() => window.scrollTo(0, 0)} className="btn">Voir le Menu</Link>
+            <Link to="/menu" onClick={() => window.scrollTo(0, 0)} className="btn primary">Voir le Menu</Link>
+            <Link to="/reserve" onClick={() => window.scrollTo(0, 0)} className="btn">Réserver une Table</Link>
           </div>
 
           {/* Free Livraison Badge */}
@@ -546,8 +545,8 @@ function Hero() {
             </div>
           </div>
           <div style={{ background: 'linear-gradient(135deg,rgba(220,20,20,0.35),rgba(230,57,70,0.25))', padding: '20px 24px', borderRadius: '12px', textAlign: 'center', border: '2px solid var(--accent)', marginTop: 24, boxShadow: '0 8px 25px rgba(220,20,20,0.25)', backdropFilter: 'blur(10px)' }}>
-            <div style={{ color: 'rgba(255,255,255,0.8)', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '2px', marginBottom: '10px', fontWeight: 900 }}>Ouvert Aujourd\'hui</div>
-            <div style={{ fontWeight: 900, color: '#ffffff', fontSize: '24px', textShadow: '0 2px 10px rgba(220,20,20,0.5)' }}>10:00 - 23:00</div>
+            <div style={{ color: 'rgba(255,255,255,0.8)', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '2px', marginBottom: '10px', fontWeight: 900 }}>Ouvert Aujourd'hui</div>
+            <div style={{ fontWeight: 900, color: '#ffffff', fontSize: '24px', textShadow: '0 2px 10px rgba(220,20,20,0.5)' }}>11:30 - Minuit</div>
           </div>
         </aside>
       </div>
@@ -1321,22 +1320,22 @@ function ContactPage() {
           </button>
         </div>
       ) : (
-      <form onSubmit={submit} className="form contact-form-container" style={{ maxWidth: 640, margin: '0 auto' }}>
-        <input placeholder="Nom complet" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
-        <input placeholder="Email ou Téléphone" value={form.contact} onChange={e => setForm({ ...form, contact: e.target.value })} required />
-        <input value={form.website} onChange={e => setForm({ ...form, website: e.target.value })} tabIndex={-1} autoComplete="off" style={{ position: 'absolute', left: -9999, width: 1, height: 1, opacity: 0 }} />
-        <textarea placeholder="Votre message" value={form.msg} onChange={e => setForm({ ...form, msg: e.target.value })} rows={5} required></textarea>
-        <button className="btn primary" type="submit" disabled={isSubmitting}>
-          {isSubmitting ? 'Envoi...' : 'Envoyer le Message'}
-        </button>
-        <p style={{ fontSize: '11px', color: 'var(--muted)', marginTop: '16px', textAlign: 'center', lineHeight: '1.5', opacity: 0.8 }}>
-          Ce site est protégé par reCAPTCHA et la
-          <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--text)', textDecoration: 'underline', margin: '0 4px' }}>Politique de confidentialité</a>
-          et les
-          <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--text)', textDecoration: 'underline', margin: '0 4px' }}>Conditions d'utilisation</a>
-          de Google s'appliquent.
-        </p>
-      </form>
+        <form onSubmit={submit} className="form contact-form-container" style={{ maxWidth: 640, margin: '0 auto' }}>
+          <input placeholder="Nom complet" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
+          <input placeholder="Email ou Téléphone" value={form.contact} onChange={e => setForm({ ...form, contact: e.target.value })} required />
+          <input value={form.website} onChange={e => setForm({ ...form, website: e.target.value })} tabIndex={-1} autoComplete="off" style={{ position: 'absolute', left: -9999, width: 1, height: 1, opacity: 0 }} />
+          <textarea placeholder="Votre message" value={form.msg} onChange={e => setForm({ ...form, msg: e.target.value })} rows={5} required></textarea>
+          <button className="btn primary" type="submit" disabled={isSubmitting}>
+            {isSubmitting ? 'Envoi...' : 'Envoyer le Message'}
+          </button>
+          <p style={{ fontSize: '11px', color: 'var(--muted)', marginTop: '16px', textAlign: 'center', lineHeight: '1.5', opacity: 0.8 }}>
+            Ce site est protégé par reCAPTCHA et la
+            <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--text)', textDecoration: 'underline', margin: '0 4px' }}>Politique de confidentialité</a>
+            et les
+            <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--text)', textDecoration: 'underline', margin: '0 4px' }}>Conditions d'utilisation</a>
+            de Google s'appliquent.
+          </p>
+        </form>
       )}
 
       {messages.length > 0 && (

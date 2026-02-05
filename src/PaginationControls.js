@@ -4,6 +4,7 @@
 */
 
 import React from 'react';
+import CustomSelect from './components/ui/CustomSelect';
 
 // Icons
 const IconChevronLeft = () => (
@@ -107,35 +108,17 @@ export default function PaginationControls({
             pointerEvents: isLoading ? 'none' : 'auto',
             transition: 'opacity 0.2s'
         }}>
+
+
             {/* Left: Page size selector */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span style={{ color: 'var(--muted)', fontSize: 13 }}>Afficher</span>
-                <select
-                    className="admin-select"
+                <CustomSelect
                     value={pageSize}
-                    onChange={handlePageSizeChange}
-                    disabled={isLoading}
-                    style={{
-                        padding: '10px 40px 10px 14px',
-                        borderRadius: 10,
-                        background: 'var(--card)',
-                        border: '1px solid var(--border)',
-                        color: 'var(--text)',
-                        fontSize: 14,
-                        cursor: 'pointer',
-                        minHeight: 44,
-                        appearance: 'none',
-                        WebkitAppearance: 'none',
-                        MozAppearance: 'none',
-                        backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='%23999' viewBox='0 0 24 24'%3E%3Cpath d='M7 10l5 5 5-5z'/%3E%3C/svg%3E\")",
-                        backgroundRepeat: 'no-repeat',
-                        backgroundPosition: 'right 14px center'
-                    }}
-                >
-                    {pageSizeOptions.map(size => (
-                        <option key={size} value={size}>{size}</option>
-                    ))}
-                </select>
+                    onChange={(val) => onPageSizeChange(Number(val))}
+                    options={pageSizeOptions.map(size => ({ value: size, label: size.toString() }))}
+                    className="admin-custom-select"
+                />
                 <span style={{ color: 'var(--muted)', fontSize: 13 }}>par page</span>
             </div>
 

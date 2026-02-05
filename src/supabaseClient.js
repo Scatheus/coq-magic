@@ -50,6 +50,8 @@ export const isSupabaseConfigured = () => {
         SUPABASE_URL.includes('supabase.co');
 };
 
+const normalizePhone = (value) => String(value || '').replace(/\D/g, '');
+
 // ================== ORDER FUNCTIONS ==================
 
 /**
@@ -77,9 +79,17 @@ export async function createOrder(orderData) {
 
         const customerName = String(orderData?.customerName || '').trim().slice(0, 80);
         const customerPhone = String(orderData?.customerPhone || '').trim().slice(0, 30);
+        const normalizedPhone = normalizePhone(customerPhone);
         const deliveryAddress = String(orderData?.deliveryAddress || '').trim().slice(0, 240);
         const deliveryZone = orderData?.deliveryZone ?? null;
         const notes = String(orderData?.notes || '').trim().slice(0, 600);
+
+        if (normalizedPhone) {
+            const blocked = await isCustomerBlacklisted(normalizedPhone);
+            if (blocked) {
+                return { success: false, error: 'Ce numéro est bloqué et ne peut pas passer de commande.' };
+            }
+        }
 
         const rawItems = Array.isArray(orderData?.items) ? orderData.items : [];
         const items = rawItems
@@ -102,7 +112,7 @@ export async function createOrder(orderData) {
         let query = client.from('orders').insert([{
             order_number: orderNumber,
             customer_name: customerName,
-            customer_phone: customerPhone,
+            customer_phone: normalizedPhone || customerPhone,
             delivery_address: deliveryAddress,
             delivery_zone: deliveryZone,
             items,
@@ -131,7 +141,7 @@ export async function createOrder(orderData) {
         const resultOrder = hasAuthUser ? data : {
             order_number: orderNumber,
             customer_name: customerName,
-            customer_phone: customerPhone,
+            customer_phone: normalizedPhone || customerPhone,
             delivery_address: deliveryAddress,
             delivery_zone: deliveryZone,
             items,
@@ -318,11 +328,15 @@ export async function getOrdersByUserId(userId) {
  */
 export async function getOrCreateCustomer(phone, name = null) {
     try {
+        const normalizedPhone = normalizePhone(phone);
+        if (!normalizedPhone) {
+            return { success: false, error: 'Numéro invalide' };
+        }
         // First try to find existing customer
         let { data: customer, error } = await supabase
             .from('customers')
             .select('*')
-            .eq('phone', phone)
+            .eq('phone', normalizedPhone)
             .single();
 
         if (error && error.code !== 'PGRST116') { // PGRST116 = no rows returned
@@ -333,7 +347,7 @@ export async function getOrCreateCustomer(phone, name = null) {
         if (!customer) {
             const { data: newCustomer, error: createError } = await supabase
                 .from('customers')
-                .insert([{ phone, name }])
+                .insert([{ phone: normalizedPhone, name }])
                 .select()
                 .single();
 
@@ -355,10 +369,12 @@ export async function getOrCreateCustomer(phone, name = null) {
  */
 export async function isCustomerBlacklisted(phone) {
     try {
+        const normalizedPhone = normalizePhone(phone);
+        if (!normalizedPhone) return false;
         const { data, error } = await supabase
             .from('customers')
             .select('is_blacklisted')
-            .eq('phone', phone)
+            .eq('phone', normalizedPhone)
             .single();
 
         if (error && error.code !== 'PGRST116') throw error;
@@ -374,15 +390,23 @@ export async function isCustomerBlacklisted(phone) {
  * @param {string} phone - Customer phone number
  * @param {boolean} blacklist - True to blacklist, false to unblacklist
  */
-export async function setCustomerBlacklist(phone, blacklist = true) {
+export async function setCustomerBlacklist(phone, blacklist = true, name = null) {
     try {
-        const { error } = await supabase
+        const normalizedPhone = normalizePhone(phone);
+        if (!normalizedPhone) {
+            return { success: false, error: 'Numéro invalide' };
+        }
+
+        const payload = { phone: normalizedPhone, is_blacklisted: blacklist };
+        if (name) payload.name = name;
+
+        const { data, error } = await supabase
             .from('customers')
-            .update({ is_blacklisted: blacklist })
-            .eq('phone', phone);
+            .upsert([payload], { onConflict: 'phone' })
+            .select();
 
         if (error) throw error;
-        return { success: true };
+        return { success: true, customer: data?.[0] };
     } catch (error) {
         console.error('Error updating blacklist:', error);
         return { success: false, error: error.message };
