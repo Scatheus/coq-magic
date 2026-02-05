@@ -849,7 +849,8 @@ function MenuTab({ onShowConfirm }) {
     // Pagination state
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(20);
-    const [totalPages, setTotalPages] = useState(1);
+    // const [totalPages, setTotalPages] = useState(1); // Unused
+
     const [totalItems, setTotalItems] = useState(0);
 
     const fetchFeaturedItems = useCallback(async () => {
@@ -907,7 +908,7 @@ function MenuTab({ onShowConfirm }) {
             setItems(sortedItems);
             const nextTotalPages = sortedItems.length ? Math.ceil(sortedItems.length / size) : 1;
             setTotalItems(sortedItems.length);
-            setTotalPages(nextTotalPages);
+            // setTotalPages(nextTotalPages); // Unused
             if (page > nextTotalPages) {
                 setCurrentPage(1);
             }
