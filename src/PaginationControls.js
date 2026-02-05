@@ -84,11 +84,7 @@ export default function PaginationControls({
         }
     };
 
-    const handlePageSizeChange = (e) => {
-        if (onPageSizeChange) {
-            onPageSizeChange(Number(e.target.value));
-        }
-    };
+
 
     // Calculate display range
     const startItem = totalItems > 0 ? ((currentPage - 1) * pageSize) + 1 : 0;

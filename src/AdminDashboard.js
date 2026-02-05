@@ -28,9 +28,7 @@ import {
     IconUsers, IconCheck, IconTrash, IconEdit, IconPlus,
     IconSearch, IconRefresh, IconStar, IconCalendar,
     IconVolume, IconMute, IconOrder, IconChart, IconClock, IconEmail, IconMenu, IconPhone,
-    IconBan, IconLocation, IconFastForward, IconWhatsApp,
-    IconGrid, IconList, IconMessage, IconX, IconFilter, IconDownload, IconUpload, IconChevronLeft, IconChevronRight, IconMoon, IconSun, IconLogOut, IconSettings, IconArrowLeft, IconBell // Keeping these for now just in case, but commenting out or removing if truly unused. 
-    // Actually, user explicitly complained about them being unused. I should remove them.
+    IconBan, IconLocation, IconFastForward, IconWhatsApp
 } from './components/Icons';
 
 const IS_DEV = process.env.NODE_ENV !== 'production';
@@ -923,7 +921,7 @@ function MenuTab({ onShowConfirm }) {
         } finally {
             setLoading(false);
         }
-    }, [currentPage, pageSize, fetchFeaturedItems]);
+    }, [currentPage, pageSize, fetchFeaturedItems, sortMenuItems]);
 
     useEffect(() => {
         loadMenu();
@@ -1775,7 +1773,7 @@ export default function AdminDashboard() {
         } finally {
             setIsLoading(false);
         }
-    }, [currentPage, pageSize]); // Dependencies passed as args usually, but refreshed via useEffect
+    }, [currentPage, pageSize, filter, searchTerm, dateFilterType, customDate]);
 
     // Handle page change with URL sync
     const handlePageChange = useCallback((newPage) => {
@@ -1849,7 +1847,7 @@ export default function AdminDashboard() {
         return () => {
             if (subscription) subscription.unsubscribe();
         };
-    }, [sessionReady, currentPage, pageSize, filter, searchTerm, loadOrders, soundEnabled]);
+    }, [sessionReady, currentPage, pageSize, filter, searchTerm, loadOrders, soundEnabled, dateFilterType, customDate]);
 
     // Handle status change
     const handleStatusChange = async (orderId, newStatus) => {
