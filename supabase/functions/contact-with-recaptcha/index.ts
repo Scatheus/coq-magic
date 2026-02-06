@@ -21,8 +21,14 @@ Deno.serve(async (req) => {
   }
 
   try {
-    // OPTIONAL: Check for Auth header to associate message with user, but DO NOT block if missing.
+    // MANDATORY: Check for Auth header to ensure user is logged in (User Requirement)
     const authHeader = req.headers.get('Authorization');
+    if (!authHeader) {
+      return new Response(
+        JSON.stringify({ success: false, error: 'Non autorisé - Veuillez vous connecter' }),
+        { status: 401, headers: { ...corsHeaders(), 'Content-Type': 'application/json' } },
+      );
+    }
 
     const body = await req.json();
     const { token, name, contact, msg } = body;

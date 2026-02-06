@@ -294,7 +294,7 @@ function Header({ cartCount, user, profile, onLogout }) {
             {user ? (
               <Link to="/account" onClick={handleLinkClick}>Mon Compte</Link>
             ) : (
-              <Link to="/login" onClick={handleLinkClick}>Connexion</Link>
+              <Link to="/login" onClick={handleLinkClick} onMouseEnter={() => import('./LoginPage')}>Connexion</Link>
             )}
           </nav>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
