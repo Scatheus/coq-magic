@@ -4,20 +4,20 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-function corsHeaders(origin: string) {
+function corsHeaders() {
   return {
-    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
   };
 }
 
 Deno.serve(async (req) => {
-  const requestOrigin = req.headers.get('Origin') || '*';
-  const allowedOrigin = Deno.env.get('ALLOWED_ORIGIN') || '*';
-  const originToUse = allowedOrigin === '*' ? requestOrigin : allowedOrigin;
+  // Force lax CORS to fix "Failed to fetch" errors from various clients/browsers
+  const originToUse = '*';
 
   if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders(originToUse) });
+    return new Response('ok', { headers: corsHeaders() });
   }
 
   try {
@@ -25,7 +25,7 @@ Deno.serve(async (req) => {
     if (!authHeader) {
       return new Response(
         JSON.stringify({ success: false, error: 'Non autorisé' }),
-        { status: 401, headers: { ...corsHeaders(originToUse), 'Content-Type': 'application/json' } },
+        { status: 401, headers: { ...corsHeaders(), 'Content-Type': 'application/json' } },
       );
     }
 
@@ -34,7 +34,7 @@ Deno.serve(async (req) => {
     if (!token || !name || !contact || !msg) {
       return new Response(
         JSON.stringify({ success: false, error: 'token, name, contact et msg requis' }),
-        { status: 400, headers: { ...corsHeaders(originToUse), 'Content-Type': 'application/json' } }
+        { status: 400, headers: { ...corsHeaders(), 'Content-Type': 'application/json' } }
       );
     }
 
@@ -44,7 +44,7 @@ Deno.serve(async (req) => {
     if (safeName.length > 80 || safeContact.length > 120 || safeMsg.length > 1200) {
       return new Response(
         JSON.stringify({ success: false, error: 'Message trop long' }),
-        { status: 400, headers: { ...corsHeaders(originToUse), 'Content-Type': 'application/json' } },
+        { status: 400, headers: { ...corsHeaders(), 'Content-Type': 'application/json' } },
       );
     }
 
@@ -52,7 +52,7 @@ Deno.serve(async (req) => {
     if (!secret) {
       return new Response(
         JSON.stringify({ success: false, error: 'RECAPTCHA_SECRET_KEY non configurée' }),
-        { status: 500, headers: { ...corsHeaders(originToUse), 'Content-Type': 'application/json' } }
+        { status: 500, headers: { ...corsHeaders(), 'Content-Type': 'application/json' } }
       );
     }
 
@@ -66,21 +66,21 @@ Deno.serve(async (req) => {
     if (!verify.success) {
       return new Response(
         JSON.stringify({ success: false, error: 'Vérification reCAPTCHA échouée' }),
-        { status: 400, headers: { ...corsHeaders(originToUse), 'Content-Type': 'application/json' } }
+        { status: 400, headers: { ...corsHeaders(), 'Content-Type': 'application/json' } }
       );
     }
 
     if (typeof verify.score === 'number' && verify.score < 0.5) {
       return new Response(
         JSON.stringify({ success: false, error: 'Score reCAPTCHA insuffisant' }),
-        { status: 400, headers: { ...corsHeaders(originToUse), 'Content-Type': 'application/json' } },
+        { status: 400, headers: { ...corsHeaders(), 'Content-Type': 'application/json' } },
       );
     }
 
     if (verify.action && verify.action !== 'contact') {
       return new Response(
         JSON.stringify({ success: false, error: 'Action reCAPTCHA invalide' }),
-        { status: 400, headers: { ...corsHeaders(originToUse), 'Content-Type': 'application/json' } },
+        { status: 400, headers: { ...corsHeaders(), 'Content-Type': 'application/json' } },
       );
     }
 
@@ -95,7 +95,7 @@ Deno.serve(async (req) => {
     if (userError || !userData?.user) {
       return new Response(
         JSON.stringify({ success: false, error: 'Session invalide' }),
-        { status: 401, headers: { ...corsHeaders(originToUse), 'Content-Type': 'application/json' } },
+        { status: 401, headers: { ...corsHeaders(), 'Content-Type': 'application/json' } },
       );
     }
 
@@ -110,18 +110,18 @@ Deno.serve(async (req) => {
     if (error) {
       return new Response(
         JSON.stringify({ success: false, error: error.message }),
-        { status: 500, headers: { ...corsHeaders(originToUse), 'Content-Type': 'application/json' } }
+        { status: 500, headers: { ...corsHeaders(), 'Content-Type': 'application/json' } }
       );
     }
 
     return new Response(
       JSON.stringify({ success: true, message: data }),
-      { status: 200, headers: { ...corsHeaders(originToUse), 'Content-Type': 'application/json' } }
+      { status: 200, headers: { ...corsHeaders(), 'Content-Type': 'application/json' } }
     );
   } catch (err) {
     return new Response(
       JSON.stringify({ success: false, error: String(err) }),
-      { status: 500, headers: { ...corsHeaders(originToUse), 'Content-Type': 'application/json' } }
+      { status: 500, headers: { ...corsHeaders(), 'Content-Type': 'application/json' } }
     );
   }
 });

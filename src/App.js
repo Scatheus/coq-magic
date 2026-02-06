@@ -508,6 +508,7 @@ function Hero() {
         loop
         playsInline
         preload="metadata"
+        poster="https://images.unsplash.com/photo-1544025162-d7669d2a6c87?q=80&w=1600&auto=format&fit=crop"
       >
         <source src={heroVideo} type="video/mp4" />
       </video>
@@ -1447,7 +1448,14 @@ export default function App() {
         <AuthProvider>
           <OrderProvider>
             <div className="app">
-              <Suspense fallback={<div className="container" style={{ padding: 80, textAlign: 'center', color: 'var(--muted)' }}>Chargement...</div>}>
+              <Suspense fallback={
+                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'var(--bg)', zIndex: 9999, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+                  <div style={{ width: 60, height: 60, border: '4px solid rgba(220,20,20,0.1)', borderTopColor: 'var(--accent)', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
+                  <div style={{ marginTop: 20, fontSize: 18, fontWeight: 700, fontFamily: "'Unbounded', sans-serif" }}>
+                    <span style={{ color: 'var(--text)' }}>Coq</span> <span style={{ color: 'var(--accent)' }}>Magic</span>
+                  </div>
+                </div>
+              }>
                 <Routes>
                   <Route path="/" element={<><HeaderWrapper /><Home /><Footer /></>} />
                   <Route path="/menu" element={<><HeaderWrapper /><MenuPage /><Footer /></>} />
