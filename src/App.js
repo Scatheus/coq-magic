@@ -29,6 +29,8 @@ const AdminDashboard = lazy(() => import('./AdminDashboard'));
 const LoginPage = lazy(() => import('./LoginPage'));
 const SignUpPage = lazy(() => import('./SignUpPage'));
 const AccountPage = lazy(() => import('./AccountPage'));
+const PrivacyPage = lazy(() => import('./PrivacyPage'));
+const TermsPage = lazy(() => import('./TermsPage'));
 
 // ---------- Logo (SVG) - Unused but kept for reference ----------
 // Logo component removed - using text-based branding instead
@@ -194,6 +196,8 @@ function Footer() {
               <Link to="/reserve" onClick={() => window.scrollTo(0, 0)}>Faire une Réservation</Link>
               <Link to="/contact" onClick={() => window.scrollTo(0, 0)}>Nous Contacter</Link>
               <Link to="/account" onClick={() => window.scrollTo(0, 0)}>Compte Client</Link>
+              <Link to="/privacy" onClick={() => window.scrollTo(0, 0)}>Politique de Confidentialité</Link>
+              <Link to="/terms" onClick={() => window.scrollTo(0, 0)}>Conditions Générales</Link>
               {/* Removed Access Staff per request */}
             </div>
           </div>
@@ -1461,6 +1465,8 @@ export default function App() {
                     </ProtectedRoute>
                   } />
                   <Route path="/unauthorized" element={<><HeaderWrapper /><UnauthorizedPage /><Footer /></>} />
+                  <Route path="/privacy" element={<><HeaderWrapper /><PrivacyPage /><Footer /></>} />
+                  <Route path="/terms" element={<><HeaderWrapper /><TermsPage /><Footer /></>} />
                   <Route path="*" element={<><HeaderWrapper /><div className="container"><h2>404 - Page Not Found</h2></div><Footer /></>} />
                 </Routes>
               </Suspense>
