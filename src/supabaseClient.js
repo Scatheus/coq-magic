@@ -726,12 +726,14 @@ export async function submitContactWithRecaptcha(token, msg, accessToken = null)
         }
 
         const url = `${SUPABASE_URL}/functions/v1/contact-with-recaptcha`;
+        const headers = { 'Content-Type': 'application/json' };
+        if (tokenToUse) {
+            headers['Authorization'] = `Bearer ${tokenToUse}`;
+        }
+
         const res = await fetch(url, {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                ...(tokenToUse ? { 'Authorization': `Bearer ${tokenToUse}` } : {})
-            },
+            headers: headers,
             body: JSON.stringify({
                 token,
                 name: msg.name,

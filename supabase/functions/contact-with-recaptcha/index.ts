@@ -21,13 +21,8 @@ Deno.serve(async (req) => {
   }
 
   try {
+    // OPTIONAL: Check for Auth header to associate message with user, but DO NOT block if missing.
     const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
-      return new Response(
-        JSON.stringify({ success: false, error: 'Non autorisé' }),
-        { status: 401, headers: { ...corsHeaders(), 'Content-Type': 'application/json' } },
-      );
-    }
 
     const body = await req.json();
     const { token, name, contact, msg } = body;
@@ -84,24 +79,16 @@ Deno.serve(async (req) => {
       );
     }
 
+    // If user is logged in, verifying their session to potentially link them?
+    // Start with Anon client
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-
     const anonKey = Deno.env.get('SUPABASE_ANON_KEY')!;
-    const supabaseAnon = createClient(supabaseUrl, anonKey);
+    // We use the Service Role key for the actual INSERT to bypass RLS if needed, OR we stick to Anon if table allows it.
+    // Given we want to write to 'contact_messages' which might have RLS 'insert public', let's use Service Role to be safe and simple for this function.
+    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+    const supabaseAdmin = createClient(supabaseUrl, serviceKey);
 
-    const bearer = authHeader.replace('Bearer ', '');
-    const { data: userData, error: userError } = await supabaseAnon.auth.getUser(bearer);
-    if (userError || !userData?.user) {
-      return new Response(
-        JSON.stringify({ success: false, error: 'Session invalide' }),
-        { status: 401, headers: { ...corsHeaders(), 'Content-Type': 'application/json' } },
-      );
-    }
-
-    const supabase = createClient(supabaseUrl, serviceKey);
-
-    const { data, error } = await supabase
+    const { data, error } = await supabaseAdmin
       .from('contact_messages')
       .insert([{ name: safeName, contact: safeContact, message: safeMsg, is_read: false }])
       .select()
