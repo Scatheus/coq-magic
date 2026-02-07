@@ -1,5 +1,5 @@
--- WARNING: This schema is for context only and is not meant to be run.
--- Table order and constraints may not be valid for execution.
+-- This schema is for context only and is not meant to be run.
+-- table order and constraints may not be valid for execution.
 -- the source is supabase!
 
 CREATE TABLE public.contact_messages (
@@ -123,3 +123,6 @@ CREATE TABLE public.user_profiles (
   CONSTRAINT user_profiles_pkey PRIMARY KEY (id),
   CONSTRAINT user_profiles_id_fkey FOREIGN KEY (id) REFERENCES auth.users(id)
 );
+
+
+-- didn't include the RLS here for security reasons!!

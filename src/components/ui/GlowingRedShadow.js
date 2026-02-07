@@ -1,8 +1,8 @@
 import React from 'react';
 
 /**
- * GlowingRedShadow - A premium, subtle red pulsed border effect for new orders.
- * Includes a "Ping" notification dot in the top right.
+ * GlowingRedShadow - A premium, animated red border effect for new orders.
+ * Features flowing marquee-style border animation with ping notification dot.
  */
 export default function GlowingRedShadow({ children }) {
     return (
@@ -17,7 +17,33 @@ export default function GlowingRedShadow({ children }) {
                 boxShadow: '0 4px 20px rgba(0, 0, 0, 0.05)' // Subtle shadow
             }}
         >
-            {/* Minimalist Red Border Animation */}
+            {/* Animated Marquee-Style Border */}
+            <div style={{
+                position: 'absolute',
+                inset: 0,
+                pointerEvents: 'none',
+                borderRadius: '16px',
+                padding: '2px',
+                background: 'linear-gradient(90deg, transparent, rgba(239, 68, 68, 0.8), transparent)',
+                backgroundSize: '200% 100%',
+                animation: 'marquee-border 3s linear infinite',
+                mask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
+                maskComposite: 'xor',
+                WebkitMask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
+                WebkitMaskComposite: 'xor'
+            }}>
+                {/* Inner animated glow */}
+                <div style={{
+                    position: 'absolute',
+                    inset: '2px',
+                    borderRadius: '14px',
+                    background: 'linear-gradient(90deg, transparent, rgba(239, 68, 68, 0.4), transparent)',
+                    backgroundSize: '200% 100%',
+                    animation: 'marquee-border-reverse 2s linear infinite'
+                }}></div>
+            </div>
+
+            {/* Pulse overlay effect */}
             <div style={{
                 position: 'absolute',
                 inset: 0,
@@ -64,6 +90,14 @@ export default function GlowingRedShadow({ children }) {
             </div>
 
             <style>{`
+                @keyframes marquee-border {
+                    0% { background-position: -200% 0; }
+                    100% { background-position: 200% 0; }
+                }
+                @keyframes marquee-border-reverse {
+                    0% { background-position: 200% 0; }
+                    100% { background-position: -200% 0; }
+                }
                 @keyframes pulse-border-red {
                     0% { box-shadow: 0 0 0 0px rgba(239, 68, 68, 0.0) inset; }
                     50% { box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.3) inset; }

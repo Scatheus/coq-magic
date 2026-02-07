@@ -37,9 +37,74 @@ export const isSupabaseConfigured = () => {
         SUPABASE_URL.includes('supabase.co');
 };
 
+/**
+ * Enhanced Moroccan phone number validation and formatting
+ * @param {string} phone - Raw phone number
+ * @returns {Object} { isValid: boolean, formatted: string, error: string }
+ */
+function validateAndFormatMoroccanPhone(phone) {
+    if (!phone || typeof phone !== 'string') {
+        return { isValid: false, formatted: '', error: 'Numéro de téléphone requis' };
+    }
+
+    // Remove all non-digit characters
+    const digits = phone.replace(/\D/g, '');
+
+    // Check length - Moroccan mobile numbers are 9 digits after country code
+    if (digits.length < 9) {
+        return { isValid: false, formatted: '', error: 'Numéro trop court (minimum 9 chiffres)' };
+    }
+
+    if (digits.length > 12) {
+        return { isValid: false, formatted: '', error: 'Numéro trop long (maximum 12 chiffres)' };
+    }
+
+    // Extract last 9 digits (the actual Moroccan mobile number)
+    const mobileNumber = digits.slice(-9);
+
+    // Check if it starts with valid Moroccan mobile prefix
+    const validPrefixes = ['6', '7']; // Moroccan mobile prefixes (includes 7 for some operators)
+    if (!validPrefixes.includes(mobileNumber.charAt(0))) {
+        return { isValid: false, formatted: '', error: 'Doit commencer par 6 ou 7 (mobile marocain)' };
+    }
+
+    // Format as +212 XXX XXX XXX
+    const formatted = `+212${mobileNumber.slice(0, 3)} ${mobileNumber.slice(3, 6)} ${mobileNumber.slice(6)}`;
+
+    return { isValid: true, formatted, error: null };
+}
+
 const normalizePhone = (value) => String(value || '').replace(/\D/g, '');
 
 
+
+// Rate limiting storage (in production, use Redis or database table)
+const rateLimitStore = new Map();
+
+/**
+ * Check rate limit for phone/IP combination
+ * @param {string} identifier - Phone number or IP
+ * @param {number} maxRequests - Max requests per window
+ * @param {number} windowMs - Time window in milliseconds
+ * @returns {boolean} True if rate limited
+ */
+function isRateLimited(identifier, maxRequests = 3, windowMs = 300000) { // 3 requests per 5 minutes
+    const now = Date.now();
+    const key = identifier;
+    const requests = rateLimitStore.get(key) || [];
+
+    // Clean old requests
+    const validRequests = requests.filter(timestamp => now - timestamp < windowMs);
+
+    if (validRequests.length >= maxRequests) {
+        return true; // Rate limited
+    }
+
+    // Add current request
+    validRequests.push(now);
+    rateLimitStore.set(key, validRequests);
+    return false;
+}
 
 /**
  * Create a new order
@@ -48,43 +113,20 @@ const normalizePhone = (value) => String(value || '').replace(/\D/g, '');
  */
 export async function createOrder(orderData) {
     try {
-        // Generate order number (e.g., COQ-20260127-0001)
-        const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-        const random = Math.random().toString(36).substring(2, 6).toUpperCase();
-        const orderNumber = `COQ-${today}-${random}`;
-
         const { data: authData, error: authError } = await supabase.auth.getUser();
         const hasAuthUser = !authError && !!authData?.user?.id;
-        if (authError) {
-            try {
-                await supabase.auth.signOut({ scope: 'local' });
-            } catch (e) {
-                // ignore sign out errors
-            }
-        }
-        const sessionUserId = hasAuthUser ? authData.user.id : null;
 
-        const customerName = String(orderData?.customerName || '').trim().slice(0, 80);
-        const customerPhone = String(orderData?.customerPhone || '').trim().slice(0, 30);
-        const normalizedPhone = normalizePhone(customerPhone);
-        const deliveryAddress = String(orderData?.deliveryAddress || '').trim().slice(0, 240);
-        const deliveryZone = orderData?.deliveryZone ?? null;
-        const notes = String(orderData?.notes || '').trim().slice(0, 600);
+        // Prepare payload for Edge Function
+        const customerPhone = String(orderData?.customerPhone || '').trim();
 
-        if (normalizedPhone) {
-            const blocked = await isCustomerBlacklisted(normalizedPhone);
-            if (blocked) {
-                return { success: false, error: 'Ce numéro est bloqué et ne peut pas passer de commande.' };
-            }
-        }
-
+        // Ensure items have necessary fields for the Edge Function
         const rawItems = Array.isArray(orderData?.items) ? orderData.items : [];
         const items = rawItems
             .slice(0, 50)
             .map((it) => ({
                 id: it?.id,
                 title: String(it?.title || '').slice(0, 120),
-                price: Number(it?.price ?? 0),
+                price: Number(it?.price ?? 0), // Edge Function will verify this, but we pass it for type safety
                 qty: Math.max(1, Math.min(99, Number(it?.qty ?? 1)))
             }))
             .filter((it) => it.id != null && it.qty > 0);
@@ -93,85 +135,56 @@ export async function createOrder(orderData) {
             return { success: false, error: 'Panier vide' };
         }
 
-        // SERVER-SIDE PRICE VALIDATION: Fetch actual prices from database
-        // This prevents price manipulation by clients
-        const itemIds = items.map(item => item.id).filter(Boolean);
-        const { data: menuPrices, error: priceError } = await supabase
-            .from('menu_items')
-            .select('id, price')
-            .in('id', itemIds);
+        const payload = {
+            customer_name: String(orderData?.customerName || '').trim().slice(0, 80),
+            customer_phone: customerPhone,
+            delivery_address: String(orderData?.deliveryAddress || '').trim().slice(0, 240),
+            delivery_zone: orderData?.deliveryZone || null,
+            items: items,
+            notes: String(orderData?.notes || '').trim().slice(0, 600)
+        };
 
-        if (!priceError && menuPrices && menuPrices.length > 0) {
-            // Create price lookup map from server data
-            const serverPriceMap = new Map(menuPrices.map(item => [item.id, item.price]));
+        // Call the Edge Function
+        // functions.invoke automatically handles the Authorization header if a session exists
+        const { data, error } = await supabase.functions.invoke('validate-order', {
+            body: payload
+        });
 
-            // Override client prices with server prices
-            items.forEach(item => {
-                const serverPrice = serverPriceMap.get(item.id);
-                if (serverPrice !== undefined) {
-                    item.price = serverPrice; // Use server price, not client price
-                }
-            });
+        if (error) {
+            console.error('Edge Function Error:', error);
+            // Attempt to parse a more user-friendly error from the response body if available
+            // Note: supabase-js might wrap the error, so we check for context
+            let errorMessage = 'Erreur lors de la commande';
+
+            // If the function returned a structured error response that Supabase caught
+            if (error instanceof Error) {
+                errorMessage = error.message;
+            }
+
+            return { success: false, error: errorMessage };
         }
 
-        // Recalculate totals using validated prices
-        const TAX_RATE = 0.1;
-        const serverSubtotal = items.reduce((sum, item) => sum + (item.price * item.qty), 0);
-        const serverTax = Math.round(serverSubtotal * TAX_RATE);
-        const serverTotal = serverSubtotal + serverTax;
-
-        const client = hasAuthUser ? supabase : supabaseAnon;
-
-        // Prepare insert query
-        let query = client.from('orders').insert([{
-            order_number: orderNumber,
-            customer_name: customerName,
-            customer_phone: normalizedPhone || customerPhone,
-            delivery_address: deliveryAddress,
-            delivery_zone: deliveryZone,
-            items,
-            subtotal: serverSubtotal,
-            delivery_fee: orderData.deliveryFee || 0,
-            tax: serverTax,
-            total: serverTotal,
-            payment_method: orderData.paymentMethod || 'COD',
-            payment_status: 'pending',
-            notes,
-            status: 'pending',
-            user_id: sessionUserId
-        }]);
-
-        // Only select return data if user is authenticated (allowed by RLS)
-        // Guests can insert (via 'allow_guest_inserts') but cannot select their own rows
-        if (hasAuthUser) {
-            query = query.select().single();
+        if (!data?.success) {
+            return { success: false, error: data?.error || 'Erreur inconnue' };
         }
 
-        const { data, error } = await query;
+        // Return compliance with local expectation
+        // We might need to enrich the returned order with local data if the UI expects it immediately
+        // The Edge Function returns: { success: true, order: { id, order_number, total, status } }
 
-        if (error) throw error;
-
-        // For guests, we construct the order object manually since we can't select it back
-        const resultOrder = hasAuthUser ? data : {
-            order_number: orderNumber,
-            customer_name: customerName,
-            customer_phone: normalizedPhone || customerPhone,
-            delivery_address: deliveryAddress,
-            delivery_zone: deliveryZone,
-            items,
-            subtotal: serverSubtotal,
-            delivery_fee: orderData.deliveryFee || 0,
-            tax: serverTax,
-            total: serverTotal,
-            payment_method: orderData.paymentMethod || 'COD',
-            payment_status: 'pending',
-            notes,
-            status: 'pending',
-            user_id: sessionUserId,
+        // We can merge with our initial payload to give the UI a "complete" looking object 
+        // without a secondary fetch, or just return what the DB gave us. 
+        // The UI likely needs 'items' and 'customer_name' to show the "Success" screen details.
+        const returnedOrder = {
+            ...data.order,
+            items: items, // Pass back the items we sent
+            customer_name: payload.customer_name,
+            delivery_address: payload.delivery_address,
             created_at: new Date().toISOString()
         };
 
-        return { success: true, order: resultOrder };
+        return { success: true, order: returnedOrder };
+
     } catch (error) {
         console.error('Error creating order:', error);
         return { success: false, error: error.message };
@@ -488,27 +501,13 @@ export function subscribeToOrders(callback) {
 }
 
 /**
- * Format phone number for Morocco (+212)
+ * Format phone number for Morocco (+212) - Enhanced version
  * @param {string} phone - Raw phone number
  * @returns {string} Formatted phone number
  */
 export function formatMoroccanPhone(phone) {
-    // Remove all non-digits
-    let cleaned = phone.replace(/\D/g, '');
-
-    // Handle different formats
-    if (cleaned.startsWith('212')) {
-        cleaned = cleaned.substring(3);
-    } else if (cleaned.startsWith('0')) {
-        cleaned = cleaned.substring(1);
-    }
-
-    // Ensure 9 digits (Moroccan mobile)
-    if (cleaned.length === 9) {
-        return `+212${cleaned}`;
-    }
-
-    return phone; // Return original if can't parse
+    const validation = validateAndFormatMoroccanPhone(phone);
+    return validation.isValid ? validation.formatted : phone; // Return original if invalid
 }
 
 
@@ -590,7 +589,6 @@ export async function createMenuItem(item) {
                 price: item.price,
                 category: item.category,
                 image_url: item.image_url || '',
-                is_available: item.is_available !== false,
                 is_featured: item.is_featured || false
             }])
             .select()

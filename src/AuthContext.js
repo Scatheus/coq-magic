@@ -10,6 +10,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { supabase, isSupabaseConfigured, SUPABASE_URL } from './supabaseClient';
+import secureStorage from './secureStorage';
 
 const AuthContext = createContext(null);
 
@@ -53,20 +54,19 @@ export function AuthProvider({ children }) {
                     return;
                 }
 
-                // STEP 2: Immediately restore profile from localStorage for FAST UI
+                // STEP 2: Immediately restore profile from secure storage for FAST UI
                 // This allows dashboard to render while getSession() is still in progress
-                const savedProfile = localStorage.getItem('coq_profile');
+                const savedProfile = secureStorage.getItem('coq_profile');
                 if (savedProfile && isMounted) {
                     try {
-                        const parsed = JSON.parse(savedProfile);
-                        if (parsed && parsed.role && parsed.id && parsed.email) {
-                            if (IS_DEV) console.log('AuthProvider: Restored profile from localStorage:', parsed);
-                            setProfile(parsed);
+                        if (savedProfile && savedProfile.role && savedProfile.id && savedProfile.email) {
+                            if (IS_DEV) console.log('AuthProvider: Restored profile from secure storage:', savedProfile);
+                            setProfile(savedProfile);
                             if (timeoutId) clearTimeout(timeoutId);
                         }
                     } catch (e) {
                         console.error('Failed to parse saved profile:', e);
-                        localStorage.removeItem('coq_profile');
+                        secureStorage.removeItem('coq_profile');
                     }
                 }
 
@@ -87,36 +87,72 @@ export function AuthProvider({ children }) {
                     setUser(session.user);
                     setSessionReady(true); // Signal that API calls can now work
 
-                    // Also fetch fresh profile from database
+                    // Fetch fresh profile from database with proper error handling
                     try {
-                        let { data: profileData } = await supabase
+                        let profileData = null;
+                        
+                        // Try to get profile by user ID first
+                        const { data: profileById, error: idError } = await supabase
                             .from('user_profiles')
                             .select('*')
                             .eq('id', session.user.id)
                             .maybeSingle();
+                        
+                        if (!idError && profileById) {
+                            profileData = profileById;
+                        } else if (idError && idError.code !== 'PGRST116') {
+                            console.error('Profile by ID error:', idError);
+                        }
+                        
+                        // If not found by ID, try by email (fallback for legacy data)
                         if (!profileData) {
-                            const byEmail = await supabase
+                            const { data: profileByEmail, error: emailError } = await supabase
                                 .from('user_profiles')
                                 .select('*')
                                 .eq('email', session.user.email)
                                 .maybeSingle();
-                            if (byEmail?.data) profileData = byEmail.data;
+                            
+                            if (!emailError && profileByEmail) {
+                                profileData = profileByEmail;
+                            } else if (emailError && emailError.code !== 'PGRST116') {
+                                console.error('Profile by email error:', emailError);
+                            }
                         }
+                        
                         if (isMounted && profileData) {
                             const effectiveRole = getRoleFromUser(session.user) || profileData?.role || 'client';
                             const finalProfile = { ...profileData, role: effectiveRole, email: session.user.email };
                             setProfile(finalProfile);
-                            localStorage.setItem('coq_profile', JSON.stringify(finalProfile));
+                            secureStorage.setItem('coq_profile', finalProfile);
+                        } else if (isMounted && !profileData) {
+                            // Create basic profile if none exists
+                            const basicProfile = { 
+                                id: session.user.id, 
+                                email: session.user.email, 
+                                role: 'client' 
+                            };
+                            setProfile(basicProfile);
+                            secureStorage.setItem('coq_profile', basicProfile);
                         }
                     } catch (e) {
                         console.error('Profile fetch error:', e);
+                        if (isMounted) {
+                            // Set minimal profile on error
+                            const fallbackProfile = { 
+                                id: session.user.id, 
+                                email: session.user.email, 
+                                role: 'client' 
+                            };
+                            setProfile(fallbackProfile);
+                            secureStorage.setItem('coq_profile', fallbackProfile);
+                        }
                     }
                 } else {
                     // No session - user is not logged in
                     if (IS_DEV) console.log('Auth: No session found - clearing cache');
                     setUser(null);
                     setProfile(null);
-                    localStorage.removeItem('coq_profile');
+                    secureStorage.removeItem('coq_profile');
                 }
             } catch (err) {
                 // Suppress AbortError - this happens during React StrictMode double-mounting
@@ -158,7 +194,7 @@ export function AuthProvider({ children }) {
                         setUser(null);
                         setProfile(null);
                         setSessionReady(false);
-                        localStorage.removeItem('coq_profile');
+                        secureStorage.removeItem('coq_profile');
                     }
                     setLoading(false);
                     return;
@@ -168,11 +204,11 @@ export function AuthProvider({ children }) {
                 setUser(session.user);
                 setSessionReady(true);
 
-                // Restore from localStorage immediately (synchronous)
-                const savedProfileRaw = localStorage.getItem('coq_profile');
+                // Restore from secure storage immediately (synchronous)
+                const savedProfileRaw = secureStorage.getItem('coq_profile');
                 if (savedProfileRaw) {
                     try {
-                        const parsed = JSON.parse(savedProfileRaw);
+                        const parsed = savedProfileRaw;
                         if (parsed?.role && parsed?.email === session.user.email) {
                             setProfile(parsed);
                         }
@@ -185,19 +221,34 @@ export function AuthProvider({ children }) {
                     try {
                         if (IS_DEV) console.log('Fetching profile for:', session.user.email);
 
-                        let { data: profileData, error: profileError } = await supabase
+                        let profileData = null;
+                        
+                        // Try to get profile by user ID first
+                        const { data: profileById, error: idError } = await supabase
                             .from('user_profiles')
                             .select('*')
                             .eq('id', session.user.id)
                             .maybeSingle();
-
-                        if (profileError || !profileData) {
-                            const byEmail = await supabase
+                        
+                        if (!idError && profileById) {
+                            profileData = profileById;
+                        } else if (idError && idError.code !== 'PGRST116') {
+                            console.error('Profile by ID error:', idError);
+                        }
+                        
+                        // If not found by ID, try by email (fallback for legacy data)
+                        if (!profileData) {
+                            const { data: profileByEmail, error: emailError } = await supabase
                                 .from('user_profiles')
                                 .select('*')
                                 .eq('email', session.user.email)
                                 .maybeSingle();
-                            if (byEmail.data) profileData = byEmail.data;
+                            
+                            if (!emailError && profileByEmail) {
+                                profileData = profileByEmail;
+                            } else if (emailError && emailError.code !== 'PGRST116') {
+                                console.error('Profile by email error:', emailError);
+                            }
                         }
 
                         if (isMounted && profileData) {
@@ -205,12 +256,27 @@ export function AuthProvider({ children }) {
                             const effectiveRole = roleFromJwt || profileData?.role || 'client';
                             const finalProfile = { ...profileData, role: effectiveRole, email: session.user.email };
                             setProfile(finalProfile);
-                            localStorage.setItem('coq_profile', JSON.stringify(finalProfile));
+                            secureStorage.setItem('coq_profile', finalProfile);
+                        } else if (isMounted && !profileData) {
+                            // Create basic profile if none exists
+                            const basicProfile = { 
+                                id: session.user.id, 
+                                email: session.user.email, 
+                                role: 'client' 
+                            };
+                            setProfile(basicProfile);
+                            secureStorage.setItem('coq_profile', basicProfile);
                         }
                     } catch (err) {
                         console.error('Profile fetch error:', err);
                         if (isMounted) {
-                            setProfile({ role: 'client', email: session.user.email });
+                            const fallbackProfile = { 
+                                id: session.user.id, 
+                                email: session.user.email, 
+                                role: 'client' 
+                            };
+                            setProfile(fallbackProfile);
+                            secureStorage.setItem('coq_profile', fallbackProfile);
                         }
                     }
                     if (isMounted) setLoading(false);
@@ -341,7 +407,7 @@ export function AuthProvider({ children }) {
 
         // Also clear our custom auth storage
         // Also clear our custom auth storage
-        localStorage.removeItem('coq_profile');
+        secureStorage.removeItem('coq_profile');
 
         return { success: true };
     } catch (err) {
@@ -349,7 +415,7 @@ export function AuthProvider({ children }) {
         // Force local cleanup anyway
         setUser(null);
         setProfile(null);
-        localStorage.removeItem('coq_profile');
+        secureStorage.removeItem('coq_profile');
         return { success: true };
     }
 };

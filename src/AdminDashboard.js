@@ -999,17 +999,31 @@ function MenuTab({ onShowConfirm }) {
         }
     };
 
-    const handleEdit = (item) => {
+    const handleEdit = (item, event) => {
+        // Prevent any default behavior and stop propagation
+        if (event) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+
+        // Store current scroll position
+        const scrollY = window.scrollY;
+
         setEditItem(item);
         setForm({
             title: item.title,
             description: item.description || '',
             price: item.price.toString(),
-            category: item.category,
+            category: item.category || item.cat || '',
             image_url: item.image_url || '',
-            is_featured: item.is_featured || false
+            is_featured: !!item.is_featured
         });
         setShowForm(true);
+
+        // Restore scroll position after form shows
+        requestAnimationFrame(() => {
+            window.scrollTo({ top: scrollY, behavior: 'auto' });
+        });
     };
 
     const handleDelete = (item) => {
@@ -1024,13 +1038,26 @@ function MenuTab({ onShowConfirm }) {
         });
     };
 
-    const handleToggleFeatured = async (item) => {
+    const handleToggleFeatured = async (item, event) => {
+        // Prevent any default behavior and stop propagation
+        if (event) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+
+        // Store current scroll position
+        const scrollY = window.scrollY;
+
         if (item.is_featured) {
             // Unfeature is always allowed
             const result = await updateMenuItem(item.id, { is_featured: false });
             if (result.success) {
-                fetchFeaturedItems();
-                loadMenu();
+                await fetchFeaturedItems();
+                await loadMenu();
+                // Restore scroll position after reload
+                requestAnimationFrame(() => {
+                    window.scrollTo({ top: scrollY, behavior: 'auto' });
+                });
             }
         } else {
             // Feature check limit
@@ -1040,8 +1067,12 @@ function MenuTab({ onShowConfirm }) {
             } else {
                 const result = await updateMenuItem(item.id, { is_featured: true });
                 if (result.success) {
-                    fetchFeaturedItems();
-                    loadMenu();
+                    await fetchFeaturedItems();
+                    await loadMenu();
+                    // Restore scroll position after reload
+                    requestAnimationFrame(() => {
+                        window.scrollTo({ top: scrollY, behavior: 'auto' });
+                    });
                 }
             }
         }
@@ -1084,7 +1115,7 @@ function MenuTab({ onShowConfirm }) {
                             <IconSearch size={16} />
                         </div>
                     </div>
-                    <button type="button" onClick={(e) => { e.preventDefault(); setEditItem(null); setForm({ title: '', description: '', price: '', category: '', image_url: '', is_featured: false }); setShowForm(true); }}
+                    <button type="button" onClick={(e) => { e.preventDefault(); setEditItem(null); setForm({ title: '', description: '', price: '', category: '', image_url: '', is_featured: false, available: true }); setShowForm(true); }}
                         className="btn" style={{ background: 'var(--accent)', color: 'white', display: 'flex', alignItems: 'center', gap: 8 }}>
                         <IconPlus /> Ajouter
                     </button>
@@ -1140,15 +1171,15 @@ function MenuTab({ onShowConfirm }) {
                             {/* Featured Toggle */}
                             <label style={{
                                 display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer',
-                                padding: '12px 16px', background: form.is_featured ? 'rgba(220,20,20,0.15)' : 'var(--bg)',
-                                border: form.is_featured ? '2px solid var(--accent)' : '1px solid var(--border)',
+                                padding: '12px 16px', background: form.is_featured ? 'rgba(220,20,20,0.1)' : 'var(--bg)',
+                                border: form.is_featured ? '1px solid var(--accent)' : '1px solid var(--border)',
                                 borderRadius: 8, transition: 'all 0.2s'
                             }}>
                                 <input type="checkbox" checked={form.is_featured}
                                     onChange={e => setForm({ ...form, is_featured: e.target.checked })}
                                     style={{ width: 18, height: 18, accentColor: 'var(--accent)' }} />
                                 <span style={{ color: form.is_featured ? 'var(--accent)' : 'var(--text)', fontWeight: form.is_featured ? 600 : 400, display: 'flex', alignItems: 'center', gap: 8 }}>
-                                    <IconStar filled={form.is_featured} /> Recommandé (affiché sur la page d'accueil)
+                                    <IconStar filled={form.is_featured} /> Recommandé (affiché sur l'accueil)
                                 </span>
                             </label>
 
@@ -1178,7 +1209,7 @@ function MenuTab({ onShowConfirm }) {
                         <div key={item.id} className="card">
                             <div className="thumb">
                                 {item.image_url ? (
-                                    <img src={item.image_url} alt={item.title} style={{ opacity: item.is_available ? 1 : 0.5 }} />
+                                    <img src={item.image_url} alt={item.title} />
                                 ) : (
                                     <div style={{ width: '100%', height: '100%', background: 'var(--bg)' }} />
                                 )}
@@ -1194,16 +1225,17 @@ function MenuTab({ onShowConfirm }) {
                                         borderRadius: 20, fontSize: 11, color: 'var(--muted)', textTransform: 'capitalize'
                                     }}>{item.category}</span>
                                     <div style={{ display: 'flex', gap: 8 }}>
-                                        <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleToggleFeatured(item); }} style={{
-                                            padding: 8, background: item.is_featured ? 'rgba(220, 20, 20, 0.15)' : 'transparent',
-                                            border: `2px solid ${item.is_featured ? 'var(--accent)' : 'var(--border)'}`,
-                                            color: item.is_featured ? 'var(--accent)' : 'var(--muted)',
+                                        <button type="button" onClick={(e) => { handleToggleFeatured(item, e); e.target.blur(); }} style={{
+                                            padding: '8px 12px',
+                                            background: item.is_featured ? 'rgba(220, 20, 20, 0.1)' : 'transparent',
+                                            border: `1px solid ${item.is_featured ? '#ef4444' : 'var(--border)'}`,
+                                            color: item.is_featured ? '#ef4444' : 'var(--muted)',
                                             borderRadius: 8, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
                                             transition: 'all 0.2s ease'
                                         }} title={item.is_featured ? "Retirer des recommandations" : "Ajouter aux recommandations"}>
                                             <IconStar filled={item.is_featured} />
                                         </button>
-                                        <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleEdit(item); }} style={{
+                                        <button type="button" onClick={(e) => { handleEdit(item, e); e.target.blur(); }} style={{
                                             padding: 8, background: 'transparent', border: '1px solid var(--border)',
                                             color: 'var(--text)', borderRadius: 6, cursor: 'pointer'
                                         }}><IconEdit /></button>
@@ -1779,7 +1811,7 @@ export default function AdminDashboard() {
     // Handle page change with URL sync
     const handlePageChange = useCallback((newPage) => {
         setCurrentPage(newPage);
-        window.scrollTo({ top: 0, behavior: 'smooth' }); // Scroll to top
+        // FIX: Removed window.scrollTo to prevent unwanted jumping to footer/top
         const url = new URL(window.location.href);
         url.searchParams.set('page', newPage);
         navigate(url.pathname + url.search, { replace: true });

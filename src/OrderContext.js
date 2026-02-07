@@ -8,6 +8,7 @@ import {
     createOrder,
     isSupabaseConfigured
 } from './supabaseClient';
+import secureStorage from './secureStorage';
 
 // Create context
 const OrderContext = createContext();
@@ -33,11 +34,11 @@ export function OrderProvider({ children }) {
         }
     });
 
-    // Customer state
+    // Customer state (stored in secure storage for privacy)
     const [customer, setCustomer] = useState(() => {
         try {
-            const saved = localStorage.getItem('coq_customer');
-            return saved ? JSON.parse(saved) : null;
+            const saved = secureStorage.getItem('coq_customer');
+            return saved || null;
         } catch {
             return null;
         }
@@ -62,10 +63,10 @@ export function OrderProvider({ children }) {
         localStorage.setItem('coq_cart', JSON.stringify(cart));
     }, [cart]);
 
-    // Persist customer to localStorage
+    // Persist customer to secure storage
     useEffect(() => {
         if (customer) {
-            localStorage.setItem('coq_customer', JSON.stringify(customer));
+            secureStorage.setItem('coq_customer', customer);
         }
     }, [customer]);
 
@@ -104,12 +105,12 @@ export function OrderProvider({ children }) {
         setCart([]);
     }, []);
 
-    // Calculate totals - 10% tax (consistent with Cart), FREE DELIVERY
+    // Calculate totals - ESTIMATE ONLY (final totals calculated server-side)
     const TAX_RATE = 0.1;
     const subtotal = cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
-    const tax = Math.round(subtotal * TAX_RATE);
+    const tax = Math.round(subtotal * TAX_RATE); // Estimate - server will recalculate
     const deliveryFee = 0; // Free delivery
-    const total = subtotal + tax + deliveryFee;
+    const total = subtotal + tax + deliveryFee; // Estimate - server will validate
     const cartCount = cart.reduce((sum, item) => sum + item.qty, 0);
 
     // Minimum order validation (kept low)

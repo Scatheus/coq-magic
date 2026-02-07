@@ -189,7 +189,7 @@ function Footer() {
           </div>
 
           <div className="footer-section">
-            <h4>Liens Rapides</h4>
+            <h4>Suivez-nous</h4>
             <div className="footer-links">
               <Link to="/menu" onClick={() => window.scrollTo(0, 0)}>Menu Complet</Link>
               <Link to="/reserve" onClick={() => window.scrollTo(0, 0)}>Faire une Réservation</Link>
@@ -377,92 +377,94 @@ function Header({ cartCount, user, profile, onLogout }) {
             )}
           </div>
         </div>
-      </header>
+      </header >
 
       {/* Logout Confirmation Modal */}
-      {showLogoutModal && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: 'rgba(0,0,0,0.7)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 10000,
-          padding: 20,
-          backdropFilter: 'blur(4px)'
-        }} onClick={cancelLogout}>
+      {
+        showLogoutModal && (
           <div style={{
-            background: 'var(--card)',
-            borderRadius: 16,
-            padding: '32px 28px',
-            maxWidth: 360,
-            width: '100%',
-            textAlign: 'center',
-            border: '1px solid var(--border)',
-            boxShadow: '0 20px 60px rgba(0,0,0,0.3)'
-          }} onClick={(e) => e.stopPropagation()}>
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            background: 'rgba(0,0,0,0.7)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 10000,
+            padding: 20,
+            backdropFilter: 'blur(4px)'
+          }} onClick={cancelLogout}>
             <div style={{
-              width: 56,
-              height: 56,
-              background: 'rgba(239,68,68,0.1)',
-              borderRadius: '50%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              margin: '0 auto 20px',
-              border: '2px solid rgba(239,68,68,0.2)'
-            }}>
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth="2">
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-                <polyline points="16 17 21 12 16 7"></polyline>
-                <line x1="21" y1="12" x2="9" y2="12"></line>
-              </svg>
-            </div>
-            <h3 style={{ color: 'var(--text)', margin: '0 0 12px', fontSize: 20, fontWeight: 700 }}>
-              Se déconnecter?
-            </h3>
-            <p style={{ color: 'var(--muted)', margin: '0 0 24px', fontSize: 14, lineHeight: 1.5 }}>
-              Vous allez être déconnecté de votre compte Coq Magic.
-            </p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <button
-                onClick={confirmLogout}
-                className="btn"
-                style={{
-                  width: '100%',
-                  padding: '14px 20px',
-                  fontSize: 15,
-                  fontWeight: 600,
-                  background: '#ef4444',
-                  color: '#fff',
-                  border: 'none',
-                  borderRadius: 8
-                }}
-              >
-                Déconnexion
-              </button>
-              <button
-                onClick={cancelLogout}
-                className="btn"
-                style={{
-                  width: '100%',
-                  padding: '14px 20px',
-                  fontSize: 15,
-                  background: 'transparent',
-                  border: '1px solid var(--border)',
-                  color: 'var(--muted)'
-                }}
-              >
-                Annuler
-              </button>
+              background: 'var(--card)',
+              borderRadius: 16,
+              padding: '32px 28px',
+              maxWidth: 360,
+              width: '100%',
+              textAlign: 'center',
+              border: '1px solid var(--border)',
+              boxShadow: '0 20px 60px rgba(0,0,0,0.3)'
+            }} onClick={(e) => e.stopPropagation()}>
+              <div style={{
+                width: 56,
+                height: 56,
+                background: 'rgba(239,68,68,0.1)',
+                borderRadius: '50%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                margin: '0 auto 20px',
+                border: '2px solid rgba(239,68,68,0.2)'
+              }}>
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth="2">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                  <polyline points="16 17 21 12 16 7"></polyline>
+                  <line x1="21" y1="12" x2="9" y2="12"></line>
+                </svg>
+              </div>
+              <h3 style={{ color: 'var(--text)', margin: '0 0 12px', fontSize: 20, fontWeight: 700 }}>
+                Se déconnecter?
+              </h3>
+              <p style={{ color: 'var(--muted)', margin: '0 0 24px', fontSize: 14, lineHeight: 1.5 }}>
+                Vous allez être déconnecté de votre compte Coq Magic.
+              </p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <button
+                  onClick={confirmLogout}
+                  className="btn"
+                  style={{
+                    width: '100%',
+                    padding: '14px 20px',
+                    fontSize: 15,
+                    fontWeight: 600,
+                    background: '#ef4444',
+                    color: '#fff',
+                    border: 'none',
+                    borderRadius: 8
+                  }}
+                >
+                  Déconnexion
+                </button>
+                <button
+                  onClick={cancelLogout}
+                  className="btn"
+                  style={{
+                    width: '100%',
+                    padding: '14px 20px',
+                    fontSize: 15,
+                    background: 'transparent',
+                    border: '1px solid var(--border)',
+                    color: 'var(--muted)'
+                  }}
+                >
+                  Annuler
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )
+      }
     </>
   )
 }
@@ -486,7 +488,7 @@ function Hero() {
         const p = el.play();
         if (p && typeof p.then === 'function') await p;
       } catch {
-        
+
       }
     };
     tryPlay();
@@ -687,8 +689,10 @@ function MenuPreview() {
         const result = await getMenuItems();
         if (IS_DEV) console.log("MenuPage: Fetched items from DB:", result);
         if (result.success && result.items.length > 0) {
+          const allItems = result.items || [];
+
           // Filter featured items, or take first 6 if none are featured
-          const featured = result.items.filter(i => i.is_featured);
+          const featured = allItems.filter(i => i.is_featured);
           if (featured.length > 0) {
             setItems(featured.slice(0, 8).map(dbItem => ({
               id: dbItem.id,
@@ -698,9 +702,9 @@ function MenuPreview() {
               img: dbItem.image_url || '/assets/menu/default.jpg',
               cat: dbItem.category
             })));
-          } else if (result.items.length > 0) {
+          } else if (allItems.length > 0) {
             // No featured items, show first 8 from database
-            setItems(result.items.slice(0, 8).map(dbItem => ({
+            setItems(allItems.slice(0, 8).map(dbItem => ({
               id: dbItem.id,
               title: dbItem.title,
               desc: dbItem.description || '',
@@ -785,7 +789,11 @@ function MenuPage() {
         const result = await getMenuItems();
         if (IS_DEV) console.log("MenuPage: Fetched items from DB:", result);
         if (result.success && result.items.length > 0) {
-          setItems(result.items.map(dbItem => ({
+          const allItems = result.items || [];
+          // Sort by sort_order
+          allItems.sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+
+          setItems(allItems.map(dbItem => ({
             id: dbItem.id,
             title: dbItem.title,
             desc: dbItem.description || '',
