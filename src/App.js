@@ -1498,3 +1498,16 @@ function HeaderWrapper() {
   const { user, profile, signOut } = useAuth();
   return <Header cartCount={cart.reduce((s, i) => s + i.qty, 0)} user={user} profile={profile} onLogout={signOut} />;
 }
+
+// Service Worker Registration for PWA
+if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js')
+      .then(registration => {
+        console.log('SW registered: ', registration);
+      })
+      .catch(registrationError => {
+        console.log('SW registration failed: ', registrationError);
+      });
+  });
+}
