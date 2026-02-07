@@ -5,7 +5,7 @@ const urlsToCache = [
   '/static/js/main.js',
   '/static/css/main.css',
   '/manifest.json',
-  '/coqlogo-133.png'
+  '/coqlogo-133.jpg'
 ];
 
 // Install event - cache resources
