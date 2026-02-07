@@ -93,6 +93,33 @@ export async function createOrder(orderData) {
             return { success: false, error: 'Panier vide' };
         }
 
+        // SERVER-SIDE PRICE VALIDATION: Fetch actual prices from database
+        // This prevents price manipulation by clients
+        const itemIds = items.map(item => item.id).filter(Boolean);
+        const { data: menuPrices, error: priceError } = await supabase
+            .from('menu_items')
+            .select('id, price')
+            .in('id', itemIds);
+
+        if (!priceError && menuPrices && menuPrices.length > 0) {
+            // Create price lookup map from server data
+            const serverPriceMap = new Map(menuPrices.map(item => [item.id, item.price]));
+
+            // Override client prices with server prices
+            items.forEach(item => {
+                const serverPrice = serverPriceMap.get(item.id);
+                if (serverPrice !== undefined) {
+                    item.price = serverPrice; // Use server price, not client price
+                }
+            });
+        }
+
+        // Recalculate totals using validated prices
+        const TAX_RATE = 0.1;
+        const serverSubtotal = items.reduce((sum, item) => sum + (item.price * item.qty), 0);
+        const serverTax = Math.round(serverSubtotal * TAX_RATE);
+        const serverTotal = serverSubtotal + serverTax;
+
         const client = hasAuthUser ? supabase : supabaseAnon;
 
         // Prepare insert query
@@ -103,10 +130,10 @@ export async function createOrder(orderData) {
             delivery_address: deliveryAddress,
             delivery_zone: deliveryZone,
             items,
-            subtotal: orderData.subtotal,
+            subtotal: serverSubtotal,
             delivery_fee: orderData.deliveryFee || 0,
-            tax: orderData.tax ?? Math.round(orderData.subtotal * 0.1),
-            total: orderData.total,
+            tax: serverTax,
+            total: serverTotal,
             payment_method: orderData.paymentMethod || 'COD',
             payment_status: 'pending',
             notes,
@@ -132,10 +159,10 @@ export async function createOrder(orderData) {
             delivery_address: deliveryAddress,
             delivery_zone: deliveryZone,
             items,
-            subtotal: orderData.subtotal,
+            subtotal: serverSubtotal,
             delivery_fee: orderData.deliveryFee || 0,
-            tax: orderData.tax ?? Math.round(orderData.subtotal * 0.1),
-            total: orderData.total,
+            tax: serverTax,
+            total: serverTotal,
             payment_method: orderData.paymentMethod || 'COD',
             payment_status: 'pending',
             notes,

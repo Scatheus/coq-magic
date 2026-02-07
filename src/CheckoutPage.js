@@ -69,8 +69,11 @@ export default function CheckoutPage() {
             setError('Veuillez entrer votre nom');
             return;
         }
-        if (!phoneNumber || phoneNumber.length < 9) {
-            setError('Veuillez entrer un numéro de téléphone valide');
+        // Validate Moroccan phone format: 06/07/05 + 8 digits, with or without +212 prefix
+        const phoneRegex = /^(\+212|0)?[567]\d{8}$/;
+        const cleanPhone = phoneNumber.replace(/\s/g, '');
+        if (!phoneNumber || !phoneRegex.test(cleanPhone)) {
+            setError('Numéro invalide. Format: 0612345678 ou +212612345678');
             return;
         }
         if (!selectedCity) {
