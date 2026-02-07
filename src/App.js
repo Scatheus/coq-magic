@@ -1001,7 +1001,7 @@ function ProductPage() {
           }
         }
       } catch (e) {
-        console.log('Fallback to sample menu');
+
       }
       // Fallback to SAMPLE_MENU
       const sample = SAMPLE_MENU.find(x => String(x.id) === id);

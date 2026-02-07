@@ -193,21 +193,21 @@ export async function getOrders(status = null) {
         const { data, error } = await query;
 
         if (IS_DEV) {
-            console.log('getOrders DEBUG:', {
-                user_id: user.id,
+
+            user_id: user.id,
                 status_filter: status,
-                count: data?.length ?? 0,
-                has_error: !!error,
-                raw_error: error
-            });
-        }
+                    count: data?.length ?? 0,
+                        has_error: !!error,
+                            raw_error: error
+        });
+    }
 
         if (error) throw error;
-        return { success: true, orders: data };
-    } catch (error) {
-        console.error('Error fetching orders:', error);
-        return { success: false, error: error.message };
-    }
+    return { success: true, orders: data };
+} catch (error) {
+    console.error('Error fetching orders:', error);
+    return { success: false, error: error.message };
+}
 }
 
 /**
