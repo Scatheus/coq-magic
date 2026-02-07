@@ -192,14 +192,14 @@ export async function getOrders(status = null) {
         // Execute query
         const { data, error } = await query;
 
-        if (IS_DEV) {
 
-            user_id: user.id,
-                status_filter: status,
-                    count: data?.length ?? 0,
-                        has_error: !!error,
-                            raw_error: error
-        });
+
+
+
+
+
+
+
     }
 
         if (error) throw error;
