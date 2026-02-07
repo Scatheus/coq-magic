@@ -41,18 +41,18 @@ export default function AnalyticsSection() {
 
             const isoDate = startDate.toISOString();
 
-            // 1. Fetch Daily Analytics (Filtered)
-            const { data: analytics, error: analyticsError } = await supabase
-                .from('dashboard_analytics')
-                .select('*')
-                .gte('date', isoDate)
-                .order('date', { ascending: true });
+            // 1. Fetch orders within the time range (completed/delivered only)
+            const { data: orders, error: ordersError } = await supabase
+                .from('orders')
+                .select('items, total, created_at')
+                .gte('created_at', isoDate)
+                .in('status', ['delivered', 'completed', 'confirmed', 'preparing', 'ready']);
 
-            if (analyticsError) throw analyticsError;
+            if (ordersError) throw ordersError;
 
-            // Aggregation for Cards
-            const totalRevenue = analytics.reduce((acc, curr) => acc + (curr.total_revenue || 0), 0);
-            const totalOrders = analytics.reduce((acc, curr) => acc + (curr.order_count || 0), 0);
+            // Calculate metrics from orders
+            const totalRevenue = orders.reduce((acc, curr) => acc + (parseFloat(curr.total) || 0), 0);
+            const totalOrders = orders.length;
             const avgTicket = totalOrders > 0 ? totalRevenue / totalOrders : 0;
 
             setMetrics({
@@ -60,21 +60,38 @@ export default function AnalyticsSection() {
                 orders: totalOrders,
                 avgTicket: avgTicket
             });
-            setChartData(analytics.map(item => ({
-                date: new Date(item.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }),
-                revenue: item.total_revenue
-            })));
 
-            // 2. Fetch Top Seller (All Time for now, filtered version would require daily breakdown view)
-            const { data: sellers, error: sellerError } = await supabase
-                .from('dashboard_top_sellers')
-                .select('*')
-                .limit(1)
-                .maybeSingle();
+            // Group orders by date for chart data
+            const revenueByDate = {};
+            orders.forEach(order => {
+                const dateKey = new Date(order.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+                revenueByDate[dateKey] = (revenueByDate[dateKey] || 0) + (parseFloat(order.total) || 0);
+            });
+            setChartData(Object.entries(revenueByDate).map(([date, revenue]) => ({ date, revenue })));
 
-            if (!sellerError && sellers) {
-                setTopSeller(sellers);
-            }
+            // 2. Calculate Top Seller from orders items jsonb
+            const productSales = {};
+            orders.forEach(order => {
+                if (order.items && Array.isArray(order.items)) {
+                    order.items.forEach(item => {
+                        const title = item.title || item.name || 'Unknown';
+                        const qty = parseInt(item.qty) || parseInt(item.quantity) || 1;
+                        productSales[title] = (productSales[title] || 0) + qty;
+                    });
+                }
+            });
+
+            // Find the top seller
+            let topProduct = null;
+            let maxQty = 0;
+            Object.entries(productSales).forEach(([name, quantity]) => {
+                if (quantity > maxQty) {
+                    maxQty = quantity;
+                    topProduct = { name, quantity_sold: quantity };
+                }
+            });
+
+            setTopSeller(topProduct);
 
         } catch (error) {
             console.error('Analytics Error:', error);

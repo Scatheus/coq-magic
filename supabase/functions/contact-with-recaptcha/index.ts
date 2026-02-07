@@ -49,8 +49,8 @@ Deno.serve(async (req) => {
       );
     }
 
-    // Using provided secret directly since CLI secrets set failed without auth
-    const secret = '6Lfv2F4sAAAAACQBUXr_RxVNlxRWLTpOMrrcaZ8E';
+    // Load reCAPTCHA secret from Supabase secrets (set via: npx supabase secrets set RECAPTCHA_SECRET_KEY=your_key)
+    const secret = Deno.env.get('RECAPTCHA_SECRET_KEY');
     if (!secret) {
       return new Response(
         JSON.stringify({ success: false, error: 'RECAPTCHA_SECRET_KEY non configurée' }),
