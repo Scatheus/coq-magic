@@ -253,8 +253,8 @@ if (typeof document !== 'undefined' && !document.getElementById('admin-dashboard
     document.head.appendChild(style);
 }
 
-// ============== ICONS ==============
-// ============== ICONS ==============
+
+
 // Icons are now imported from ./components/Icons.js
 
 
@@ -287,7 +287,7 @@ function timeAgo(dateString) {
     return date.toLocaleDateString('fr-FR');
 }
 
-// ============== CONFIRMATION MODAL ==============
+
 function ConfirmModal({ show, title, message, confirmText, cancelText, onConfirm, onCancel, danger }) {
     const [loading, setLoading] = useState(false);
 
@@ -342,7 +342,7 @@ function ConfirmModal({ show, title, message, confirmText, cancelText, onConfirm
     );
 }
 
-// ============== ORDER CARD ==============
+
 function OrderCard({ order, onStatusChange, onShowConfirm }) {
     const [isExpanded, setIsExpanded] = useState(order.status === 'pending'); // Auto expand new orders
     const statusConfig = STATUS_CONFIG[order.status] || STATUS_CONFIG.pending;
@@ -563,7 +563,7 @@ function OrderCard({ order, onStatusChange, onShowConfirm }) {
 }
 
 
-// ============== USERS TAB ==============
+
 function UsersTab({ onShowConfirm }) {
     const [users, setUsers] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -785,7 +785,7 @@ function UsersTab({ onShowConfirm }) {
     );
 }
 
-// ============== MENU TAB ==============
+
 function MenuTab({ onShowConfirm }) {
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -1316,7 +1316,7 @@ function MenuTab({ onShowConfirm }) {
 
 
 
-// ============== RESERVATIONS TAB ==============
+
 function ReservationsTab({ onShowConfirm }) {
     const [reservations, setReservations] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -1470,7 +1470,7 @@ function ReservationsTab({ onShowConfirm }) {
     );
 }
 
-// ============== MESSAGES TAB ==============
+
 function MessagesTab({ onShowConfirm }) {
     const [messages, setMessages] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -1603,7 +1603,7 @@ function MessagesTab({ onShowConfirm }) {
     );
 }
 
-// ============== MAIN DASHBOARD ==============
+
 export default function AdminDashboard() {
     const { profile, sessionReady } = useAuth();
     const userRole = profile?.role || 'equipier';

@@ -1,35 +1,22 @@
-/*
-  Supabase Client Configuration for Coq Magic
-  
-  SETUP INSTRUCTIONS:
-  1. Go to https://supabase.com and create a free account
-  2. Create a new project (free tier)
-  3. Go to Project Settings > API
-  4. Copy your "anon public" key and "URL"
-  5. Replace the placeholders below
-  
-  The free tier includes:
-  - 500MB database storage
-  - 50MB file storage
-  - 500K Edge Function invocations
-  - Unlimited API requests
-*/
+/**
+ * Supabase client configuration
+ * Environment variables: REACT_APP_SUPABASE_URL, REACT_APP_SUPABASE_ANON_KEY
+ */
 
 import { createClient } from '@supabase/supabase-js';
 
-// TODO: Replace these with your Supabase project credentials
-// You get these from: https://supabase.com/dashboard/project/YOUR_PROJECT/settings/api
+
 export const SUPABASE_URL = process.env.REACT_APP_SUPABASE_URL || 'YOUR_SUPABASE_URL';
 const SUPABASE_ANON_KEY = process.env.REACT_APP_SUPABASE_ANON_KEY || 'YOUR_SUPABASE_ANON_KEY';
 
 // Create and export the Supabase client with explicit auth options for session persistence
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     auth: {
-        persistSession: true,           // Persist session in localStorage
-        autoRefreshToken: true,         // Auto-refresh tokens before they expire
-        detectSessionInUrl: true,       // Detect OAuth sessions in URL (for Google login)
-        storageKey: 'coq-magic-auth',   // Custom storage key for session
-        storage: window.localStorage    // Explicitly use localStorage
+        persistSession: true,
+        autoRefreshToken: true, // Auto-refresh tokens before they expire
+        detectSessionInUrl: true,
+        storageKey: 'coq-magic-auth',
+        storage: window.localStorage
     }
 });
 
@@ -52,7 +39,7 @@ export const isSupabaseConfigured = () => {
 
 const normalizePhone = (value) => String(value || '').replace(/\D/g, '');
 
-// ================== ORDER FUNCTIONS ==================
+
 
 /**
  * Create a new order
@@ -311,7 +298,7 @@ export async function getOrdersByUserId(userId) {
     }
 }
 
-// ================== CUSTOMER FUNCTIONS ==================
+
 
 /**
  * Get or create customer by phone
@@ -406,7 +393,7 @@ export async function setCustomerBlacklist(phone, blacklist = true, name = null)
     }
 }
 
-// ================== DELIVERY ZONE FUNCTIONS ==================
+
 
 /**
  * Get all active delivery zones
@@ -449,7 +436,7 @@ export async function getZoneDetails(zoneId) {
     }
 }
 
-// ================== REAL-TIME SUBSCRIPTIONS ==================
+
 
 /**
  * Subscribe to new orders (for admin dashboard)
@@ -497,7 +484,7 @@ export function formatMoroccanPhone(phone) {
     return phone; // Return original if can't parse
 }
 
-// ================== USER MANAGEMENT FUNCTIONS ==================
+
 
 /**
  * Get all users from user_profiles
@@ -540,7 +527,7 @@ export async function updateUserRole(userId, newRole) {
     }
 }
 
-// ================== MENU FUNCTIONS ==================
+
 
 /**
  * Get all menu items
@@ -633,7 +620,7 @@ export async function deleteMenuItem(itemId) {
 
 export default supabase;
 
-// ================== RESERVATION FUNCTIONS ==================
+
 
 /**
  * Create a new reservation
@@ -704,7 +691,7 @@ export async function updateReservationStatus(id, status) {
     }
 }
 
-// ================== CONTACT MESSAGE FUNCTIONS ==================
+
 
 /**
  * Submit contact form with reCAPTCHA v3 token (calls Edge Function that verifies then inserts)

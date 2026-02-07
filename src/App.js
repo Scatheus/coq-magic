@@ -32,10 +32,9 @@ const AccountPage = lazy(() => import('./AccountPage'));
 const PrivacyPage = lazy(() => import('./PrivacyPage'));
 const TermsPage = lazy(() => import('./TermsPage'));
 
-// ---------- Logo (SVG) - Unused but kept for reference ----------
-// Logo component removed - using text-based branding instead
 
-// ---------- SVG Icons ----------
+
+
 function IconSearch() {
   return <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.35-4.35"></path></svg>
 }
@@ -68,7 +67,7 @@ function IconCart() {
   return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
 }
 
-// ---------- Additional Icons for Professional Look ----------
+
 function IconFire() {
   return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-2.335-3-3-3a5.5 5.5 0 0 1 5.5-5.5C17.765 0.5 22 4.735 22 9.965 22 17.707 15.965 24 8.5 24 8 24 4 21 4 15.5c0-4.5 3-7 3-7 0 1.5.5 3.5 1.5 6z"></path></svg>
 }
@@ -90,7 +89,7 @@ function IconClose() {
   return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
 }
 
-// ---------- Modal System ----------
+
 function Modal({ isOpen, title, message, onClose, actions }) {
   if (!isOpen) return null;
   return (
@@ -237,7 +236,7 @@ function Footer() {
   )
 }
 
-// ---------- App components ----------
+
 function Header({ cartCount, user, profile, onLogout }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
@@ -487,7 +486,7 @@ function Hero() {
         const p = el.play();
         if (p && typeof p.then === 'function') await p;
       } catch {
-        // autoplay can be blocked in some environments; keep UI functional
+        
       }
     };
     tryPlay();
@@ -1074,7 +1073,7 @@ function ProductPage() {
   )
 }
 
-// ---------- Cart Page (Refactored to use OrderContext) ----------
+
 function CartPage() {
   const { cart, updateQuantity, removeFromCart, subtotal, total } = useOrder();
 
@@ -1362,7 +1361,7 @@ function ContactPage() {
   )
 }
 
-// ---------- Unauthorized Page ----------
+
 function UnauthorizedPage() {
   return (
     <div className="container" style={{ paddingTop: 80, textAlign: 'center', minHeight: '60vh' }}>
@@ -1388,7 +1387,7 @@ function UnauthorizedPage() {
   );
 }
 
-// ---------- Document title for SEO / browser tab ----------
+
 function DocumentTitle() {
   const { pathname } = useLocation();
   useEffect(() => {
@@ -1437,7 +1436,7 @@ function ScrollRevealManager() {
   return null;
 }
 
-// ---------- Main App ----------
+
 export default function App() {
   return (
     <PasswordGate>
