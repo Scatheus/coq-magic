@@ -20,13 +20,7 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     }
 });
 
-const supabaseAnon = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-    auth: {
-        persistSession: false,
-        autoRefreshToken: false,
-        detectSessionInUrl: false
-    }
-});
+// supabaseAnon is no longer needed since we use Edge Functions
 
 const IS_DEV = process.env.NODE_ENV !== 'production';
 
@@ -76,35 +70,7 @@ function validateAndFormatMoroccanPhone(phone) {
 
 const normalizePhone = (value) => String(value || '').replace(/\D/g, '');
 
-
-
-// Rate limiting storage (in production, use Redis or database table)
-const rateLimitStore = new Map();
-
-/**
- * Check rate limit for phone/IP combination
- * @param {string} identifier - Phone number or IP
- * @param {number} maxRequests - Max requests per window
- * @param {number} windowMs - Time window in milliseconds
- * @returns {boolean} True if rate limited
- */
-function isRateLimited(identifier, maxRequests = 3, windowMs = 300000) { // 3 requests per 5 minutes
-    const now = Date.now();
-    const key = identifier;
-    const requests = rateLimitStore.get(key) || [];
-
-    // Clean old requests
-    const validRequests = requests.filter(timestamp => now - timestamp < windowMs);
-
-    if (validRequests.length >= maxRequests) {
-        return true; // Rate limited
-    }
-
-    // Add current request
-    validRequests.push(now);
-    rateLimitStore.set(key, validRequests);
-    return false;
-}
+// Rate limiting is now handled by Edge Function
 
 /**
  * Create a new order
@@ -113,8 +79,7 @@ function isRateLimited(identifier, maxRequests = 3, windowMs = 300000) { // 3 re
  */
 export async function createOrder(orderData) {
     try {
-        const { data: authData, error: authError } = await supabase.auth.getUser();
-        const hasAuthUser = !authError && !!authData?.user?.id;
+        // Auth check is now handled by Edge Function
 
         // Prepare payload for Edge Function
         const customerPhone = String(orderData?.customerPhone || '').trim();

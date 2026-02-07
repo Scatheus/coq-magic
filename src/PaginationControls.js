@@ -84,6 +84,12 @@ export default function PaginationControls({
         }
     };
 
+    const handlePageSizeChange = (newSize) => {
+        if (onPageSizeChange) {
+            onPageSizeChange(Number(newSize));
+        }
+    };
+
 
 
     // Calculate display range
@@ -111,7 +117,7 @@ export default function PaginationControls({
                 <span style={{ color: 'var(--muted)', fontSize: 13 }}>Afficher</span>
                 <CustomSelect
                     value={pageSize}
-                    onChange={(val) => onPageSizeChange(Number(val))}
+                    onChange={handlePageSizeChange}
                     options={pageSizeOptions.map(size => ({ value: size, label: size.toString() }))}
                     className="admin-custom-select"
                 />
