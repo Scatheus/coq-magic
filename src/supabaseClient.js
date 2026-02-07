@@ -195,19 +195,12 @@ export async function getOrders(status = null) {
 
 
 
-
-
-
-
-
-    }
-
         if (error) throw error;
-    return { success: true, orders: data };
-} catch (error) {
-    console.error('Error fetching orders:', error);
-    return { success: false, error: error.message };
-}
+        return { success: true, orders: data };
+    } catch (error) {
+        console.error('Error fetching orders:', error);
+        return { success: false, error: error.message };
+    }
 }
 
 /**
