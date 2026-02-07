@@ -4,6 +4,7 @@
 */
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 import PaginationControls from './PaginationControls';
@@ -24,6 +25,7 @@ import {
 import AnalyticsSection from './AnalyticsSection';
 import GlowingRedShadow from './components/ui/GlowingRedShadow';
 import CustomSelect from './components/ui/CustomSelect'; // Custom Select Imported at TOP LEVEL
+import OrderReceipt from './OrderReceipt';
 import {
     IconUsers, IconCheck, IconTrash, IconEdit, IconPlus,
     IconSearch, IconRefresh, IconStar, IconCalendar,
@@ -343,7 +345,7 @@ function ConfirmModal({ show, title, message, confirmText, cancelText, onConfirm
 }
 
 
-function OrderCard({ order, onStatusChange, onShowConfirm }) {
+function OrderCard({ order, onStatusChange, onShowConfirm, onPrint }) {
     const [isExpanded, setIsExpanded] = useState(order.status === 'pending'); // Auto expand new orders
     const statusConfig = STATUS_CONFIG[order.status] || STATUS_CONFIG.pending;
 
@@ -532,6 +534,33 @@ function OrderCard({ order, onStatusChange, onShowConfirm }) {
                                 Annuler
                             </button>
                         )}
+
+                        {/* 5. Print Ticket */}
+                        <button
+                            type="button"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                if (typeof onPrint === 'function') {
+                                    onPrint(order);
+                                }
+                            }}
+                            style={{
+                                padding: '14px',
+                                background: 'var(--card)',
+                                border: '1px solid var(--border)',
+                                color: 'var(--text)',
+                                borderRadius: 10,
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                fontWeight: 600,
+                                flex: 1,
+                                minWidth: '160px'
+                            }}
+                        >
+                            Imprimer le ticket
+                        </button>
                     </div>
                 </div>
             )}
@@ -791,7 +820,7 @@ function MenuTab({ onShowConfirm }) {
     const [loading, setLoading] = useState(true);
     const [showForm, setShowForm] = useState(false);
     const [editItem, setEditItem] = useState(null);
-    const [form, setForm] = useState({ title: '', description: '', price: '', category: '', image_url: '', is_featured: false });
+    const [form, setForm] = useState({ title: '', description: '', price: '', category: '', image_url: '', is_featured: false, available: true });
     const [recModal, setRecModal] = useState({ show: false, pendingItem: null });
 
     const [featuredItems, setFeaturedItems] = useState([]);
@@ -825,6 +854,8 @@ function MenuTab({ onShowConfirm }) {
     const sortMenuItems = useCallback((list) => {
         const weight = (it) => {
             if (it?.is_featured) return 0;
+            // Unavailable items should be at the bottom
+            if (it?.is_available === false) return 100;
             const c = normalizeCategory(it?.category || it?.cat);
             const w = {
                 'entree': 1, 'entrée': 1,
@@ -994,7 +1025,7 @@ function MenuTab({ onShowConfirm }) {
         if (result.success) {
             setShowForm(false);
             setEditItem(null);
-            setForm({ title: '', description: '', price: '', category: '', image_url: '', is_featured: false });
+            setForm({ title: '', description: '', price: '', category: '', image_url: '', is_featured: false, available: true });
             loadMenu();
         }
     };
@@ -1016,7 +1047,8 @@ function MenuTab({ onShowConfirm }) {
             price: item.price.toString(),
             category: item.category || item.cat || '',
             image_url: item.image_url || '',
-            is_featured: !!item.is_featured
+            is_featured: !!item.is_featured,
+            available: item.is_available !== false // FIX: Use is_available column
         });
         setShowForm(true);
 
@@ -1036,6 +1068,29 @@ function MenuTab({ onShowConfirm }) {
             },
             danger: true
         });
+    };
+
+    // DEBUG: Trace scroll events
+    useEffect(() => {
+        const handleScroll = () => {
+            if (IS_DEV) console.log('Scroll event:', window.scrollY);
+        };
+        window.addEventListener('scroll', handleScroll);
+        return () => window.removeEventListener('scroll', handleScroll);
+    }, []);
+
+    const handleToggleAvailable = async (item) => {
+        // FIX: Properly handle toggle - if currently available (true or undefined/null), set to false; if false, set to true
+        const isCurrentlyAvailable = item.is_available !== false;
+        const newAvailability = !isCurrentlyAvailable;
+        if (IS_DEV) console.log('Toggling availability for:', item.title, 'Current:', item.is_available, '→ New:', newAvailability);
+        const result = await updateMenuItem(item.id, { is_available: newAvailability });
+        if (result.success) {
+            if (IS_DEV) console.log('Toggle success, reloading menu...');
+            loadMenu();
+        } else {
+            console.error('Toggle failed:', result.error);
+        }
     };
 
     const handleToggleFeatured = async (item, event) => {
@@ -1183,6 +1238,22 @@ function MenuTab({ onShowConfirm }) {
                                 </span>
                             </label>
 
+                            {/* Availability Toggle */}
+                            <label style={{
+                                display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer',
+                                padding: '12px 16px', background: form.available !== false ? 'rgba(16,185,129,0.1)' : 'rgba(239,68,68,0.1)',
+                                border: form.available !== false ? '1px solid #10b981' : '1px solid #ef4444',
+                                borderRadius: 8, transition: 'all 0.2s'
+                            }}>
+                                <input type="checkbox" checked={form.available !== false}
+                                    onChange={e => setForm({ ...form, available: e.target.checked })}
+                                    style={{ width: 18, height: 18, accentColor: '#10b981' }} />
+                                <span style={{ color: form.available !== false ? '#10b981' : '#ef4444', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8 }}>
+                                    {form.available !== false ? <IconCheck /> : <IconBan />}
+                                    <span>{form.available !== false ? 'Disponible' : 'Indisponible'}</span>
+                                </span>
+                            </label>
+
                             <div style={{ display: 'flex', gap: 12, marginTop: 8 }}>
                                 <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleSubmit(); }} style={{
                                     flex: 1, padding: 14, background: 'var(--accent)', color: 'white',
@@ -1209,7 +1280,7 @@ function MenuTab({ onShowConfirm }) {
                         <div key={item.id} className="card">
                             <div className="thumb">
                                 {item.image_url ? (
-                                    <img src={item.image_url} alt={item.title} />
+                                    <img src={item.image_url} alt={item.title} style={{ opacity: item.is_available !== false ? 1 : 0.5 }} />
                                 ) : (
                                     <div style={{ width: '100%', height: '100%', background: 'var(--bg)' }} />
                                 )}
@@ -1225,7 +1296,26 @@ function MenuTab({ onShowConfirm }) {
                                         borderRadius: 20, fontSize: 11, color: 'var(--muted)', textTransform: 'capitalize'
                                     }}>{item.category}</span>
                                     <div style={{ display: 'flex', gap: 8 }}>
-                                        <button type="button" onClick={(e) => { handleToggleFeatured(item, e); e.target.blur(); }} style={{
+                                        <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleToggleAvailable(item); }} style={{
+                                            padding: '8px 12px',
+                                            background: item.is_available !== false ? 'rgba(16,185,129,0.1)' : 'rgba(239,68,68,0.1)',
+                                            border: item.is_available !== false ? '1px solid rgba(16,185,129,0.3)' : '1px solid rgba(239,68,68,0.3)',
+                                            color: item.is_available !== false ? '#10b981' : '#ef4444',
+                                            borderRadius: '8px',
+                                            cursor: 'pointer',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            gap: '8px',
+                                            fontSize: '13px',
+                                            fontWeight: '600',
+                                            whiteSpace: 'nowrap',
+                                            minWidth: '110px'
+                                        }} title={item.is_available !== false ? "Marquer comme indisponible" : "Marquer comme disponible"}>
+                                            {item.is_available !== false ? <IconCheck /> : <IconBan />}
+                                            <span>{item.is_available !== false ? 'Disponible' : 'Indisponible'}</span>
+                                        </button>
+                                        <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleToggleFeatured(item); }} style={{
                                             padding: '8px 12px',
                                             background: item.is_featured ? 'rgba(220, 20, 20, 0.1)' : 'transparent',
                                             border: `1px solid ${item.is_featured ? '#ef4444' : 'var(--border)'}`,
@@ -1717,6 +1807,7 @@ export default function AdminDashboard() {
     const [searchTerm, setSearchTerm] = useState(''); // Search state (Orders)
     const [isLoading, setIsLoading] = useState(true);
     const [confirmModal, setConfirmModal] = useState({ show: false, title: '', message: '', onConfirm: null, danger: false });
+    const [selectedOrderForPrint, setSelectedOrderForPrint] = useState(null);
 
     // Pagination state - read from URL on init
     const location = useLocation();
@@ -2161,6 +2252,10 @@ export default function AdminDashboard() {
                                     order={order}
                                     onStatusChange={handleStatusChange}
                                     onShowConfirm={showConfirm}
+                                    onPrint={(o) => {
+                                        setSelectedOrderForPrint(o);
+                                        setTimeout(() => window.print(), 0);
+                                    }}
                                 />
                             ))}
                         </div>
@@ -2192,6 +2287,10 @@ export default function AdminDashboard() {
             {activeTab === 'messages' && canManageMessages && <MessagesTab onShowConfirm={showConfirm} />}
 
             <Toaster position="top-right" />
+
+            {selectedOrderForPrint && typeof document !== 'undefined' && document.body
+                ? createPortal(<OrderReceipt order={selectedOrderForPrint} />, document.body)
+                : null}
         </div>
     );
 }

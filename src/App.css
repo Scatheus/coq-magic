@@ -1395,6 +1395,237 @@ section {
   transform: translateX(8px)
 }
 
+.print-only {
+  display: none;
+}
+
+.order-receipt {
+  width: 80mm;
+  max-width: 80mm;
+  margin: 0 auto;
+  color: #000;
+  background: #fff;
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+}
+
+.order-receipt__inner {
+  padding: 6mm 4mm;
+}
+
+.order-receipt__brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 3mm;
+}
+
+.order-receipt__logo {
+  width: 24mm;
+  height: auto;
+  object-fit: contain;
+}
+
+.order-receipt__brand-text {
+  display: flex;
+  gap: 2mm;
+  align-items: baseline;
+  font-family: 'Unbounded', sans-serif;
+  font-weight: 900;
+  font-size: 16px;
+  letter-spacing: -0.3px;
+}
+
+.order-receipt__brand-coq {
+  color: #000;
+}
+
+.order-receipt__brand-magic {
+  color: #000;
+}
+
+.order-receipt__brand-sub {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.order-receipt__divider {
+  border-top: 1px dashed #000;
+  margin: 3mm 0;
+}
+
+.order-receipt__meta,
+.order-receipt__totals,
+.order-receipt__kv {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5mm;
+}
+
+.order-receipt__meta-row,
+.order-receipt__kv-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 3mm;
+}
+
+.order-receipt__label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+
+.order-receipt__value {
+  font-size: 12px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.order-receipt__wrap {
+  max-width: 52mm;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.order-receipt__section-title {
+  font-size: 12px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  margin-bottom: 2mm;
+}
+
+.order-receipt__notes {
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.order-receipt__items {
+  display: flex;
+  flex-direction: column;
+  gap: 2mm;
+}
+
+.order-receipt__item {
+  display: flex;
+  justify-content: space-between;
+  gap: 3mm;
+  align-items: flex-start;
+}
+
+.order-receipt__item-left {
+  flex: 1;
+  min-width: 0;
+}
+
+.order-receipt__item-title {
+  font-size: 12px;
+  font-weight: 700;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.order-receipt__item-sub {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.order-receipt__item-right {
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.order-receipt__meta-row--total .order-receipt__label,
+.order-receipt__meta-row--total .order-receipt__value {
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.order-receipt__footer {
+  text-align: center;
+}
+
+.order-receipt__thanks {
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.order-receipt__thanks-sub {
+  font-size: 11px;
+  font-weight: 600;
+  margin-top: 1mm;
+}
+
+@media print {
+  @page {
+    size: 80mm auto;
+    margin: 0;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+    color: #000 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body > *:not(.print-section),
+  #root > *:not(.print-section),
+  .__next > *:not(.print-section) {
+    display: none !important;
+    height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+  }
+
+  .print-section,
+  .print-section * {
+    visibility: visible !important;
+  }
+
+  .print-section {
+    display: block !important;
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    max-width: 80mm !important;
+    margin: 0 !important;
+    padding: 10px !important;
+    background: #fff !important;
+    color: #000 !important;
+    page-break-after: avoid !important;
+    break-after: avoid-page !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid-page !important;
+  }
+
+  header,
+  footer,
+  nav,
+  aside,
+  .no-print {
+    display: none !important;
+  }
+}
+
 /* Utility Classes */
 .desktop-only {
   display: flex
