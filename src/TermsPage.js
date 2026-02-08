@@ -10,7 +10,6 @@ export default function TermsPage() {
             <div className="section-title">
                 <div>
                     <h2><span>Conditions</span> <span style={{ color: 'var(--accent)' }}>Générales</span></h2>
-                    <div style={{ color: 'var(--muted)' }}>Dernière mise à jour : 06 Février 2026</div>
                 </div>
             </div>
 
@@ -38,7 +37,7 @@ export default function TermsPage() {
                         Les prix de nos produits sont indiqués en Dirhams Marocains (MAD) toutes taxes comprises (TTC). Coq Magic se réserve le droit de modifier ses prix à tout moment, mais les produits seront facturés sur la base des tarifs en vigueur au moment de la validation de la commande.
                     </p>
                     <p style={{ color: 'var(--muted)', lineHeight: 1.6, marginTop: 12 }}>
-                        Le paiement s'effectue généralement à la livraison (espèces) ou via les moyens de paiement électronique disponibles sur le site.
+                        Le paiement s'effectue généralement à la livraison (espèces — <strong>Cash On Delivery</strong>). Dans ce cas, le client s'engage à remettre au livreur le <strong>montant exact</strong> indiqué lors de la validation de la commande, au moment de la livraison. Des moyens de paiement électronique peuvent également être proposés selon disponibilité.
                     </p>
                 </section>
 
@@ -52,14 +51,14 @@ export default function TermsPage() {
                 <section style={{ marginBottom: 32 }}>
                     <h3 style={{ color: 'var(--text)', marginBottom: 16 }}>5. Allergènes et Santé</h3>
                     <p style={{ color: 'var(--muted)', lineHeight: 1.6 }}>
-                        Nos plats peuvent contenir des allergènes (gluten, œufs, arachides, etc.). Si vous souffrez d'une allergie alimentaire, il est impératif de nous le signaler dans la section "Notes" lors de votre commande ou de nous contacter par téléphone avant de commander. Coq Magic décline toute responsabilité en cas de réaction allergique si celle-ci n'a pas été signalée pro-activement.
+                        Nos plats peuvent contenir des allergènes (gluten, œufs, arachides, etc.) et peuvent être préparés dans un environnement où des traces d'allergènes sont susceptibles d'être présentes. Si vous souffrez d'une allergie alimentaire, il est impératif de nous le signaler dans la section "Notes" lors de votre commande et/ou de nous contacter par téléphone avant de commander. En l'absence d'information claire et préalable fournie par le client, <strong>Coq Magic ne pourra être tenu responsable</strong> d'une réaction allergique.
                     </p>
                 </section>
 
                 <section style={{ marginBottom: 32 }}>
-                    <h3 style={{ color: 'var(--text)', marginBottom: 16 }}>6. Propriété Intellectuelle</h3>
+                    <h3 style={{ color: 'var(--text)', marginBottom: 16 }}>6. Propriété de l'Infrastructure</h3>
                     <p style={{ color: 'var(--muted)', lineHeight: 1.6 }}>
-                        Tous les éléments du site Coq Magic (textes, images, logos, charte graphique) sont et restent la propriété intellectuelle et exclusive de Coq Magic. Nul n'est autorisé à reproduire, exploiter, rediffuser, ou utiliser à quelque titre que ce soit, même partiellement, des éléments du site.
+                        Le design, les photos et la marque Coq Magic sont la propriété exclusive de l'enseigne. L'architecture logicielle et le code source de cette plateforme sont protégés par le droit d'auteur et leur exploitation est strictement limitée au cadre du présent service. Toute reproduction ou tentative d'extraction de données est formellement interdite.
                     </p>
                 </section>
 

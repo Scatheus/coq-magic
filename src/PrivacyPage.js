@@ -10,7 +10,6 @@ export default function PrivacyPage() {
             <div className="section-title">
                 <div>
                     <h2><span>Politique de</span> <span style={{ color: 'var(--accent)' }}>Confidentialité</span></h2>
-                    <div style={{ color: 'var(--muted)' }}>Dernière mise à jour : 06 Février 2026</div>
                 </div>
             </div>
 
@@ -43,7 +42,7 @@ export default function PrivacyPage() {
                         Conformément à la loi n° 09-08 relative à la protection des personnes physiques à l'égard du traitement des données à caractère personnel, vous disposez d'un droit d'accès, de rectification et d'opposition au traitement de vos données personnelles.
                     </p>
                     <p style={{ color: 'var(--muted)', lineHeight: 1.6, marginTop: 12 }}>
-                        Ce traitement a fait l'objet d'une déclaration auprès de la <strong>CNDP</strong> (Commission Nationale de contrôle de la protection des Données à caractère Personnel).
+                        Le système est conçu pour être conforme aux exigences de la <strong>CNDP</strong> (Commission Nationale de contrôle de la protection des Données à caractère Personnel) et à la loi 09-08, et fait l’objet d’une démarche de conformité continue.
                     </p>
                 </section>
 
@@ -75,8 +74,8 @@ export default function PrivacyPage() {
                         Vous pouvez à tout moment demander la suppression complète de votre compte et de vos données associées :
                     </p>
                     <ul style={{ color: 'var(--muted)', lineHeight: 1.6, paddingLeft: 20 }}>
-                        <li>Directement depuis votre espace <strong>Mon Compte</strong> (si l'option est disponible).</li>
-                        <li>Ou en nous envoyant un email à : <strong>privacy@coqmagic.ma</strong></li>
+                        <li>Directement depuis votre espace <strong>Mon Compte</strong>.</li>
+                        <li>Ou en nous envoyant un email à : <strong>restocoq.nk@gmail.com</strong></li>
                     </ul>
                     <p style={{ color: 'var(--muted)', lineHeight: 1.6, marginTop: 12 }}>
                         Si vous avez utilisé Google Sign-In, vous pouvez également révoquer l'accès de notre application via les <a href="https://myaccount.google.com/permissions" target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }}>paramètres de sécurité Google</a>.
